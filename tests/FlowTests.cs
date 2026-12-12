@@ -11,19 +11,31 @@ internal static class FlowTests {
         s.Add(new("process","Process","Test process","Observed","Test","fixture"));
         s.Edges.Add(new("process","session:test","Session process"));s.Edges.Add(new("session:test","device","Endpoint association"));
         diagram.Live(s,false,_=>{});
+        surface.Measure(new Size(surface.Width,surface.Height));
+        surface.Arrange(new Rect(0,0,surface.Width,surface.Height));
+        var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)surface.Width,(int)surface.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(surface);
+        var link=surface.Children.OfType<Line>().Single(l=>l.Focusable && l.ToolTip?.ToString()=="EFX → Kernel streaming");
+        var hit=System.Windows.Media.VisualTreeHelper.HitTest(surface,new Point(link.X1+4,970));
+        if(hit?.VisualHit!=link)throw new Exception($"Connector blocked by {hit?.VisualHit}");
+        string? details=null;
+        diagram.Explanation+=value=>details=value;
+        link.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
+        if(details==null || !details.Contains("From: EFX") || !details.Contains("To: Kernel streaming") || !details.Contains("Inferred"))
+            throw new Exception("Connector evidence missing");
         var signals=new Dictionary<string,Signal>();
         Signal Sample(string direction,double peak)=>new(direction,peak,2,3,48000,"Test","",[]);
         foreach(var direction in new[]{"Playback","Capture"}){
             signals["session:test"]=signals["device"]=Sample(direction,0.2);
             diagram.SignalFrame(signals);
             var active=surface.Children.OfType<Polyline>().Where(p=>p.HasAnimatedProperties).ToArray();
-            if(active.Length!=3 || !active.Any(p=>p.Points.First().Y<=440 && p.Points.Last().Y>=748))
+            if(active.Length!=9 || active.Any(p=>Math.Abs(p.Points.First().Y-p.Points.Last().Y)>150))
                 throw new InvalidOperationException("Incomplete animated route");
             diagram.Pause();
             if(active.Any(p=>p.HasAnimatedProperties))throw new InvalidOperationException("Freeze failed");
             signals["session:test"]=Sample(direction,0);
             diagram.SignalFrame(signals);
-            if(active.Count(p=>p.Visibility==Visibility.Visible)!=1)throw new InvalidOperationException("Endpoint activity leaked into silent session");
+            if(active.Count(p=>p.Visibility==Visibility.Visible)!=6)throw new InvalidOperationException("Endpoint activity leaked into silent session");
             signals.Clear();diagram.SignalFrame(signals);
             if(active.Any(p=>p.Visibility==Visibility.Visible))throw new InvalidOperationException("Stale animation");
         }
