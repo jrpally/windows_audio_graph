@@ -15,7 +15,20 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
         string name=node?.Name??lines.FirstOrDefault()??"Component";
         string evidence=node?.Evidence??"";
         var kind=node?.Kind??"Graph stage";
+        if(node!=null){
+            string purpose=node.Kind switch{
+                "Process" when node.Id=="pid:0"=>"Windows groups system sounds here, such as notification tones.",
+                "Process"=>"This is the program that plays or records sound. Its process ID (PID) distinguishes this running copy from others.",
+                "Session"=>"Windows groups related audio streams into a session. An active session can be silent. The peak meter shows whether a signal was measured.",
+                "Endpoint" when snapshot?.Directions.GetValueOrDefault(node.Id)=="Capture"=>"This is the recording source, such as a microphone. Follow the arrows from here to the app receiving the sound.",
+                "Endpoint"=>"This is the playback destination, such as headphones or speakers. The device meter shows the combined signal reaching this output.",
+                _=>"Windows associates this component with the selected audio route."
+            };
+            fields.Add(new("What it does",purpose));
+        }
         if(snapshot!=null && node!=null && snapshot.Effects.TryGetValue(node.Id,out var effect)){
+            fields[0]=new("What it does","An audio processing object (APO) is a plug-in that can change sound. "+PipelineDiagram.Meaning(effect.Stage));
+            fields.Add(new("How to read this","Configured means Windows lists this plug-in. Loaded means its library was seen in an audio engine process. Both observations leave actual processing unverified."));
             fields.Add(new("Device",snapshot.Nodes.GetValueOrDefault(effect.Endpoint)?.Name??effect.Endpoint));
             fields.Add(new("Host observation",effect.Runtime));
             fields.Add(new("Effect stage",effect.Stage switch{"SFX"=>"SFX · Individual stream","MFX"=>"MFX · Processing mode","EFX"=>"EFX · Endpoint mix",_=>effect.Stage}));
@@ -60,9 +73,10 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
             checks.Add(new("Observation source",node.Source));
             checks.Add(new("Next check",node.Kind=="Process"?"Select the associated session and compare its meter with the destination endpoint.":"Play a known channel-identification clip. Compare the session and endpoint meters, channel count, and route."));
         }else{
+            if(name=="Audio connection")fields.Add(new("What it does","This line shows the direction sound can travel. Animation follows the linked meter. A dashed route is inferred from the layout."));
             foreach(var line in lines.Skip(1)){
                 int split=line.IndexOf(": ",StringComparison.Ordinal);
-                fields.Add(split>0&&split<40?new(line[..split],line[(split+2)..]):new(fields.Count==0?"Role":"Observation",line));
+                fields.Add(split>0&&split<40?new(line[..split],line[(split+2)..]):new(fields.Count==0?"What it does":"Observation",line));
             }
             checks.Add(new("Scope","Schematic stages describe the expected path. Use the connected session, effect and endpoint observations to test that path."));
         }

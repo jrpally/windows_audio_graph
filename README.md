@@ -2,6 +2,12 @@
 
 GraphAudio is a read-only Windows desktop tool for answering “Which process is sending or receiving audio, on which device, and which channels currently carry signal?” It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in separate playback and capture graphs.
 
+## Administrator access and graph help
+
+Launch AudioInspector.exe and approve the Windows elevation prompt. The application and collector require administrator access. Use an elevated terminal for DLL commands, tests and packaging. Protected audio hosts may still restrict module inspection.
+
+Click a box to read **What it does** in Overview. Select an individual effect for its role, host evidence and checks. Click a connector to see direction and evidence. Turn off **Pan (drag)** to inspect cards.
+
 ## Build and launch
 
 Use Windows x64, the .NET 10 SDK with desktop components, and Visual Studio or Build Tools with **Desktop development with C++** and a Windows SDK. From PowerShell in the repository root:

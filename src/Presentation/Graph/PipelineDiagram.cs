@@ -45,12 +45,18 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             if(e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space){open();e.Handled=true;}
         };
     }
-    static string Meaning(string title)=>title switch{
-        "Kernel streaming" or "Kernel Streaming / PortCls"=>"Kernel Streaming is the Windows driver interface for audio filters and pins. This box marks the driver boundary. The inspector has not queried this endpoint’s KS filters or pins.",
-        "Driver / DSP" or "Audio hardware driver"=>"The driver exchanges audio buffers with the device. Some devices also process sound on a DSP. The exact driver binding and DSP activity are unknown here.",
+    internal static string Meaning(string title)=>title switch{
+        "SFX" or "SFX APO" or "LFX"=>"Stream effects work on one stream at a time. For example, an effect can adjust the volume of a single app before mixing.",
+        "MFX" or "MFX — Mode Effects"=>"Mode effects treat streams grouped for the same purpose, such as speech during a call or music playback.",
+        "EFX" or "EFX — Endpoint Effects" or "GFX"=>"Endpoint effects work on the device signal. Examples include speaker correction on playback and microphone processing on capture.",
+        "WASAPI Stream"=>"A stream carries audio samples between an application and the Windows audio system.",
+        "Physical Audio Endpoint"=>"This is the physical device where you hear the sound, such as speakers or headphones.",
+        _ when title.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)=>"This program sends sound to Windows. Its process ID identifies the running copy.",
+        "Kernel streaming" or "Kernel Streaming / PortCls"=>"Kernel Streaming carries audio between Windows and the device driver. Filters handle data and pins are their connection points. This box marks the driver boundary. The inspector has not queried this endpoint’s KS filters or pins.",
+        "Driver / DSP" or "Audio hardware driver"=>"The driver moves sound between Windows and the hardware. A digital signal processor (DSP) is a chip that can apply effects on the device. The exact driver binding and DSP activity are unknown here.",
         "Mix per processing mode"=>"Windows can group streams that use the same processing mode before applying mode effects. The mode shown is based on correlated stream evidence when available.",
-        "Mix" or "Audio Engine Mixer"=>"On the shared software path, the engine combines audio before endpoint effects. The graph shows the expected mixer position; meters cannot verify an individual mixer invocation.",
-        _=>"This component is shown at its expected position in the audio path."
+        "Mix" or "Audio Engine Mixer"=>"On playback, the mixer combines sounds from apps into one output. On capture, Windows can distribute the input to multiple apps. The graph shows the expected mixer position; meters cannot verify an individual mixer invocation.",
+        _=>"This example illustrates how audio passes through Windows."
     };
     public void Pause(){
         foreach(var group in routes.Values)
@@ -281,7 +287,12 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 }
                 var border=new Border{Width=widthHint,Height=stageHeight,Opacity=inactive?0.48:1,ToolTip=string.Join("\n",items.Select(a=>System.IO.Path.GetFileName(a.Value.Dll)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)),BorderBrush=Ink(Blue),BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(8),Background=Ink("#08111B"),Padding=new Thickness(6),
                     Child=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
-                var role=stage switch{"SFX"=>"Applies effects to an individual stream.","MFX"=>"Applies effects to streams grouped by processing mode.",_=>"Applies effects at the endpoint."};
+                var role=Meaning(stage)+" "+(path switch{
+                    "Offload"=>"The device can handle some processing in hardware. A supported path may be idle.",
+                    "Keyword"=>"This path supports listening for a wake word.",
+                    _=>"Windows handles this stage in software."
+                });
+                if(inactive)role+=" This lane has no active stream. The assignments below describe the device configuration.";
                 Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n"+
                     (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
                 map.Box(px,y,widthHint,stageHeight,stage,inactive?path+" · no stream, no instance":path,items.Select(p=>p.Key).ToArray());
@@ -398,6 +409,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 var vendor=new VendorPanel(endpoint.Id,width-16);
                 vendorPanels.Add(vendor);
                 Place(vendor,x,endY+365);
+                vendor.Background=Brushes.Transparent;
+                Inspectable(vendor,"Related components",()=>Explanation?.Invoke($"Related components\nThese services, programs and shared memory names may help control device features. They are listed separately because a name match alone cannot prove they process sound.\nDevice: {endpoint.Name}\n"+string.Join("\n",VendorEvidence.Lines(s.Vendor).Where(line=>s.Vendor.Related(endpoint.Id,line)))));
                 Blocks.Attach("vendor:"+endpoint.Id,vendor);
             }
             x+=width+24;

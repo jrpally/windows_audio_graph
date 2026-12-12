@@ -10,6 +10,11 @@ internal static class FlowTests {
         s.Add(new("session:test","Session","Test session","Active","Test","fixture"));
         s.Add(new("process","Process","Test process","Observed","Test","fixture"));
         s.Edges.Add(new("process","session:test","Session process"));s.Edges.Add(new("session:test","device","Endpoint association"));
+        foreach(var node in s.Nodes.Values){
+            var info=InspectorReport.Create(s,node.Id,"",new Dictionary<string,Signal>());
+            if(info.Fields[0].Label!="What it does" || info.Fields[0].Value.Length<35)
+                throw new Exception("Missing explanation for "+node.Kind);
+        }
         diagram.Live(s,false,_=>{});
         surface.Measure(new Size(surface.Width,surface.Height));
         surface.Arrange(new Rect(0,0,surface.Width,surface.Height));
@@ -54,6 +59,11 @@ internal static class FlowTests {
         s.Offload["device"]="not supported by this endpoint";
         s.Add(new("session:idle","Session","Inactive session","Inactive","Test","fixture"));
         s.Edges.Add(new("session:idle","device","Endpoint association"));
+        foreach(var node in s.Nodes.Values){
+            var info=InspectorReport.Create(s,node.Id,"",new Dictionary<string,Signal>());
+            if(info.Fields[0].Label!="What it does" || info.Fields[0].Value.Length<35)
+                throw new Exception("Missing explanation for "+node.Kind);
+        }
         diagram.Live(s,false,_=>{});
         signals["session:test"]=Sample("Playback",0.5);
         diagram.SignalFrame(signals);
