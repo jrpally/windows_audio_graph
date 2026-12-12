@@ -39,8 +39,7 @@ internal sealed class GraphViewport : ScrollViewer {
     // and inventory refreshes can replace the element under the pointer mid-drag.
     IntPtr WindowInput(IntPtr hwnd,int message,IntPtr keys,IntPtr coordinates,ref bool handled){
         const int Move=0x200, Down=0x201, Up=0x202, Wheel=0x20A, CaptureChanged=0x215;
-        if(message==CaptureChanged){
-            nativePress=false;
+        if(message==CaptureChanged && nativePress){
             EndPan();
             return IntPtr.Zero;
         }
@@ -64,11 +63,11 @@ internal sealed class GraphViewport : ScrollViewer {
             case Down:
                 BeginPan(point);
                 nativePress=true;
-                Mouse.Capture(this,CaptureMode.SubTree);
+                handled=PanOnly;
                 break;
             case Move when nativePress && (keys.ToInt64()&1)!=0:
                 if(PanTo(point)){
-
+                    if(!IsMouseCaptured)Mouse.Capture(this,CaptureMode.Element);
                     handled=true;
                 }
                 break;
@@ -115,12 +114,16 @@ internal sealed class GraphViewport : ScrollViewer {
 
     protected override void OnPreviewMouseMove(MouseEventArgs e){
         base.OnPreviewMouseMove(e);
-        if(nativePress)return;
+        if(nativePress){
+            if(e.LeftButton==MouseButtonState.Pressed && PanTo(e.GetPosition(this)))e.Handled=true;
+            return;
+        }
         if(e.LeftButton!=MouseButtonState.Pressed){EndPan();return;}
         if(PanTo(e.GetPosition(this)))e.Handled=true;
     }
 
     internal void BeginPan(Point position){
+        panning=false;
         anchor=position;
         initialOffset=new Vector(HorizontalOffset,VerticalOffset);
     }
@@ -134,24 +137,30 @@ internal sealed class GraphViewport : ScrollViewer {
             panning=true;
             Cursor=Cursors.ScrollAll;
         }
-        ScrollToHorizontalOffset(initialOffset.X-movement.X);
+        if(ScrollableWidth>0)ScrollToHorizontalOffset(initialOffset.X-movement.X);
         ScrollToVerticalOffset(initialOffset.Y-movement.Y);
         return true;
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e){
+        base.OnMouseLeave(e);
+        if(!IsMouseCaptured)EndPan();
     }
 
     protected override void OnPreviewMouseUp(MouseButtonEventArgs e){
         base.OnPreviewMouseUp(e);
         if(e.ChangedButton!=MouseButton.Left)return;
-        if(panning)e.Handled=true;
+        if(panning || PanOnly)e.Handled=true;
         EndPan();
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e){
         base.OnLostMouseCapture(e);
-        if(ReferenceEquals(e.OriginalSource,this) && !IsMouseCaptured){panning=false;anchor=null;Cursor=null;}
+        if(ReferenceEquals(e.OriginalSource,this) && !IsMouseCaptured)EndPan();
     }
 
     internal void EndPan(){
+        nativePress=false;
         anchor=null;
         panning=false;
         Cursor=null;

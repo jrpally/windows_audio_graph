@@ -36,7 +36,7 @@ public sealed class Inspector : Window {
         captureLayout=new PipelineDiagram(captureCanvas,audioEvents);
         void Explain(string message){selection=null;explanation=message;details.Text=message;OpenComponent();}
         layout.Explanation+=Explain;captureLayout.Explanation+=Explain;
-        Title="Windows Audio Pipeline Inspector | Live engine routes";Width=1150;Height=740;
+        Title=$"Windows Audio Pipeline Inspector | Live engine routes | {typeof(Inspector).Assembly.GetName().Version?.ToString(3)}";Width=1150;Height=740;
         var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
         var bar=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
@@ -116,7 +116,11 @@ public sealed class Inspector : Window {
         zoom.SelectionChanged+=(_,_)=>Scale();
         surface.SizeChanged+=(_,_)=>{if(zoom.SelectedIndex==3)Scale();};
         scroll.SizeChanged+=(_,_)=>{if(zoom.SelectedIndex==3)Scale();};
-        tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
+        var position=new TextBlock{Foreground=Brushes.LightSteelBlue,VerticalAlignment=VerticalAlignment.Center,Margin=jump.Margin};
+        scroll.ScrollChanged+=(_,_)=>position.Text=scroll.ScrollableHeight>0
+            ? $"Drag up or down  {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
+            : "Full height visible";
+        tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
         return host;
     }
     void Draw(Snapshot s){

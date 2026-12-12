@@ -75,7 +75,8 @@ internal static class PipelineEvidenceTests {
         viewport.EndPan();
         if(viewport.PanTo(new Point(120,50)))throw new Exception("Graph continued dragging after release");
         var panCanvas=new Canvas{Width=1400,Height=1500};
-        var host=Inspector.GraphView(panCanvas,new PipelineDiagram(panCanvas));
+        var liveDiagram=new PipelineDiagram(panCanvas);
+        var host=Inspector.GraphView(panCanvas,liveDiagram);
         host.Width=650;host.Height=500;
         host.Measure(new Size(650,500));host.Arrange(new Rect(0,0,650,500));host.UpdateLayout();
         var tools=(StackPanel)host.Children[0];
@@ -87,26 +88,45 @@ internal static class PipelineEvidenceTests {
             window.Show();
             window.UpdateLayout();
             var hwnd=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            foreach(bool capture in new[]{false,true})
             foreach(bool grab in new[]{false,true}){
+                liveDiagram.Live(snapshot,false,_=>{},capture);
+                host.UpdateLayout();
                 pan.IsChecked=grab;
                 scroll.ScrollToTop();
                 host.UpdateLayout();
-                var screen=scroll.PointToScreen(new Point(120,320));
+                var card=panCanvas.Children.OfType<Border>().First(b=>b.Child is ScrollViewer && Canvas.GetTop(b)>300 && Canvas.GetTop(b)<950);
+                scroll.ScrollToVerticalOffset(Canvas.GetTop(card)-230);
+                scroll.ScrollToHorizontalOffset(Canvas.GetLeft(card));
+                host.UpdateLayout();
+                var screen=card.PointToScreen(new Point(40,40));
                 var root=(System.Windows.Interop.HwndSource)PresentationSource.FromVisual(scroll);
                 var client=root.CompositionTarget.TransformToDevice.Transform(((System.Windows.Media.Visual)root.RootVisual).PointFromScreen(screen));
                 static IntPtr Pack(Point p)=>(IntPtr)(((int)p.Y<<16)|((int)p.X&65535));
+                double beforeWheel=scroll.VerticalOffset;
                 SendMessage(hwnd,0x20A,(IntPtr)(-120<<16),Pack(screen));
                 host.UpdateLayout();
-                if(SystemParameters.WheelScrollLines!=0 && scroll.VerticalOffset<=0)throw new Exception("Window wheel input did not scroll");
+                if(SystemParameters.WheelScrollLines!=0 && scroll.VerticalOffset<=beforeWheel)throw new Exception("Window wheel input did not scroll");
                 double start=scroll.VerticalOffset;
                 SendMessage(hwnd,0x201,(IntPtr)1,Pack(client));
                 client.Y-=100;
                 SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
+                host.UpdateLayout();
+                if(scroll.VerticalOffset<=start)throw new Exception("Drag did not move while pressed");
+                liveDiagram.Live(snapshot,false,_=>{},capture);
+                host.UpdateLayout();
                 client.Y-=80;
                 SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
                 SendMessage(hwnd,0x202,IntPtr.Zero,Pack(client));
                 host.UpdateLayout();
                 if(Math.Abs(scroll.VerticalOffset-start-180*root.CompositionTarget.TransformFromDevice.M22)>1.5)throw new Exception("Window mouse drag did not scroll in grab mode "+grab);
+                if(scroll.IsMouseCaptured)throw new Exception("Mouse still captured after drag");
+                SendMessage(hwnd,0x201,(IntPtr)1,Pack(client));
+                client.Y+=180;
+                SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
+                SendMessage(hwnd,0x202,IntPtr.Zero,Pack(client));
+                host.UpdateLayout();
+                if(Math.Abs(scroll.VerticalOffset-start)>1.5)throw new Exception("Reverse drag failed");
             }
         }finally{window.Close();}
         var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");
