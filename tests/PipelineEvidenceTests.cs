@@ -197,6 +197,14 @@ internal static class PipelineEvidenceTests {
         if(!snapshot.Diagnostics.Any(f=>f.Rule=="APO-001"))throw new Exception("Missing library undetected");
         if(!EffectAudit.Expected(snapshot,"Capture","sample apo").Contains("Render device"))throw new Exception("Wrong endpoint undetected");
         if(!EffectAudit.Expected(snapshot,"Render","Sample APO").Contains("Offload"))throw new Exception("Offload assignment missing");
+        var emptyCatalog=new Snapshot{Plugins=new(),HostDlls=new()};
+        var populated=new Snapshot{Plugins=new(){["test"]=new("Studio effect","studio.dll","test","{id}")},HostDlls=new(){["studio.dll"]=42}};
+        var additions=AuditHistory.Compare(emptyCatalog,populated).ToArray();
+        if(additions.Length!=2 || !additions.Any(c=>c.Summary.Contains("registered") && c.Summary.Contains("Studio effect"))
+            || !additions.Any(c=>c.Summary.Contains("studio.dll") && c.After.Contains("42")))
+            throw new Exception("Missing registration or DLL event");
+        if(AuditHistory.Compare(populated,emptyCatalog).Count()!=2 || AuditHistory.Compare(populated,new Snapshot()).Any()
+            || AuditHistory.Compare(populated,populated).Any())throw new Exception("Invalid removal or duplicate event");
         if(!AuditHistory.Compare(new Snapshot(),snapshot).Any(c=>c.Component.Contains("Sample APO")))throw new Exception("Added effect missing");
         using var trace=new AudioEvents();
         var audit=new AuditView();

@@ -67,9 +67,59 @@ internal static class EffectAudit {
     }
 }
 
-internal record Change(DateTime TimeUtc,string Device,string Component,string Property,string Before,string After,string Details="");
+internal record Change(DateTime TimeUtc,string Device,string Component,string Property,string Before,string After,string Details=""){
+    public string Summary=>Property switch{
+        "Effect assigned"=>$"{Component} was added to the device configuration.",
+        "Assignment disappeared"=>$"{Component} is no longer listed for this device.",
+        "Host observation" when After.StartsWith("Loaded")=>$"Windows now shows the DLL for {Component} in the audio engine.",
+        "Host observation" when After.StartsWith("Unknown")=>$"Windows could not verify whether the DLL for {Component} is loaded.",
+        "Host observation"=>$"The audio engine no longer shows the DLL for {Component}.",
+        "DLL"=>$"The registered library for {Component} changed to {Path.GetFileName(After)}.",
+        "Modes"=>$"The processing modes for {Component} changed.",
+        "Library"=>$"The file status or version for {Component} changed.",
+        "Endpoint added"=>"Windows added an audio device.",
+        "Endpoint removed"=>"Windows removed an audio device.",
+        "Endpoint first seen"=>"This device appeared in the audio inventory.",
+        "Endpoint no longer observed"=>"This device is no longer visible in the inventory.",
+        "Default changed"=>$"Windows changed the default device for {After}.",
+        "Property changed"=>"Windows reported a change to a device setting.",
+        "State" when Before=="Unobserved"=>$"{Component} appeared in the audio graph.",
+        "State" when After=="Unobserved"=>$"{Component} left the audio graph.",
+        "State"=>$"{Component} changed from {Before} to {After}.",
+        "New finding"=>"A new diagnostic issue was detected.",
+        "Format or spatial change"=>"The device mix or spatial sound setting changed.",
+        "State or PID"=>$"Service {Device} changed from {Before} to {After}.",
+        _ when Device=="Windows audio"=>$"{Property} · {Component}",
+        _ when Property.StartsWith("Device ") && Property!="Device name"=>Property+".",
+        _=>$"{Property} changed from {Before} to {After}."
+    };
+}
 internal static class AuditHistory {
     internal static IEnumerable<Change> Compare(Snapshot previous,Snapshot current){
+        if(previous.Plugins is {} prior && current.Plugins is {} next){
+            foreach(var key in prior.Keys.Union(next.Keys,StringComparer.OrdinalIgnoreCase)){
+                var old=prior.GetValueOrDefault(key);
+                var now=next.GetValueOrDefault(key);
+                if(old==now)continue;
+                var plugin=(now??old)!;
+                string action=old==null?"Audio plugin registered":now==null?"Plugin registration no longer visible":"Plugin registration changed";
+                yield return new(current.FinishedUtc,"Windows audio",plugin.Name,action,old==null?"Unobserved":old.Name+" · "+old.Path,
+                    now==null?"Unobserved":now.Name+" · "+now.Path,
+                    $"Registration makes an effect discoverable. Check device assignments to see where it is configured.\n\nClass ID: {plugin.ClassId}\nRegistry: {plugin.Source}");
+            }
+        }
+        if(previous.HostDlls is {} leftFiles && current.HostDlls is {} rightFiles){
+            foreach(var path in leftFiles.Keys.Union(rightFiles.Keys,StringComparer.OrdinalIgnoreCase)){
+                if(!path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase))continue;
+                bool was=leftFiles.TryGetValue(path,out var oldPid);
+                bool present=rightFiles.TryGetValue(path,out var pid);
+                if(was==present)continue;
+                yield return new(current.FinishedUtc,"Windows audio",Path.GetFileName(path),
+                    present?"DLL appeared in the audio engine":"DLL no longer visible in the audio engine",
+                    was?$"audiodg.exe PID {oldPid}":"Unobserved",present?$"audiodg.exe PID {pid}":"Unobserved",
+                    "Windows audio hosts also load supporting libraries. This observation alone cannot identify an active effect.\n\n"+path);
+            }
+        }
         foreach(var id in previous.Nodes.Keys.Union(current.Nodes.Keys)){
             var before=previous.Nodes.GetValueOrDefault(id);
             var after=current.Nodes.GetValueOrDefault(id);
@@ -82,7 +132,8 @@ internal static class AuditHistory {
             string device=endpoint==null?node.Kind:(current.Nodes.GetValueOrDefault(endpoint)??previous.Nodes.GetValueOrDefault(endpoint))?.Name??endpoint;
             var assignment=effect??oldEffect;
             string label=assignment==null?node.Name:$"{assignment.Stage} · {assignment.PathType} · {node.Name}";
-            Change Row(string field,string? a,string? b)=>new(current.FinishedUtc,device,label,field,a??"Unobserved",b??"Unobserved");
+            Change Row(string field,string? a,string? b)=>new(current.FinishedUtc,device,label,field,a??"Unobserved",b??"Unobserved",
+                assignment==null?node.Evidence:$"Windows lists effects by processing stage. A loaded DLL alone cannot confirm processing.\n\n{assignment.Form} slot {assignment.Slot}\n{node.Evidence}");
             if(node.Kind=="Endpoint"){
                 var leftSpecs=previous.Specifications.GetValueOrDefault(id)??new();
                 var rightSpecs=current.Specifications.GetValueOrDefault(id)??new();
@@ -109,7 +160,8 @@ internal static class AuditHistory {
             if(a!=b)yield return Row("Modes",a,b);
             var left=previous.Libraries.GetValueOrDefault(id);
             var right=current.Libraries.GetValueOrDefault(id);
-            if(left!=right)yield return Row("Library",left?.ToString(),right?.ToString());
+            static string? Describe(LibraryInfo? info)=>info==null?null:$"{info.State} · version {info.Version} · {info.Publisher} · {info.Architecture}";
+            if(left!=right)yield return Row("Library",Describe(left),Describe(right));
         }
     }
 }

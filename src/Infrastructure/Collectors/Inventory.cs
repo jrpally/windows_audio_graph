@@ -8,6 +8,9 @@ public static class Inventory {
     public static async Task<Snapshot> Read(CancellationToken cancellation){
         var result=new Snapshot();
         var hosts=AudioHostModules.Inspect();
+        result.HostDlls=hosts.CompleteModules;
+        try{result.Plugins=PluginCatalog.Read();}
+        catch(Exception e){result.Problems.Add("Could not check audio plugin registrations. "+e.Message);}
         using var process=new Process {StartInfo=new(Path.Combine(AppContext.BaseDirectory,"collector.exe")){
             RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8,UseShellExecute=false,CreateNoWindow=true}};
         process.Start();

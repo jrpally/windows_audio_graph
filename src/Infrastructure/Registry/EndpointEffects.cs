@@ -20,6 +20,7 @@ internal sealed class AudioHostModules {
         }
         return result;
     }
+    internal Dictionary<string,int>? CompleteModules => gaps.Count==0?files:null;
     public string Status(string? dll){
         if(string.IsNullOrWhiteSpace(dll)||!Path.IsPathFullyQualified(dll))return "Unknown · registered DLL path unavailable";
         if(files.TryGetValue(Path.GetFullPath(dll),out var pid))return $"Loaded · audiodg PID {pid} (DLL only)";

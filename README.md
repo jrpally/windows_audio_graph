@@ -105,3 +105,11 @@ Drag a graph card to reposition it. Its meters and connections follow. Drag empt
 Use **Event history** to open the searchable timeline. Double-click a row to read its timestamp and evidence. Windows notifications report endpoint additions, removal, state, default role and property changes. Inventory comparisons also track sessions, effect assignments, host observations, related services and device mix changes. Notification and inventory rows can describe the same transition. A first observation does not establish that the hardware is newly purchased or installed.
 
 **Diagnostics → Devices** shows reported endpoint metadata, SKU when explicitly provided and the configured effect count. Double-click for device details. The latest 2,000 events are retained in memory. Export AI JSON or save a QA report before closing. Freeze pauses inventory and meter updates while endpoint notifications continue.
+
+### Reading plugin events
+
+Open **Event history** and read **What happened**. Double-click a row for the before and after values and technical evidence. JSON reports include the same summaries.
+
+The first sample sets the baseline. Subsequent samples compare 64-bit Windows audio effect registrations (including driver-local registrations), endpoint assignments, assigned DLL metadata and DLLs visible in audiodg.exe. A registration can appear before any device uses it. Supporting DLLs can appear without being audio plugins. Neither observation proves processing.
+
+The monitor skips global DLL comparisons when host inspection is incomplete. Changes between samples can be missed. Copying an arbitrary file or installing a plugin used only inside an application is outside this monitor. Reports may contain local paths and class identifiers.
