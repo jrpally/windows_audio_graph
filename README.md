@@ -1,6 +1,6 @@
-# GraphAudio - Windows Audio Pipeline Inspector
+# GraphAudio — Windows Audio Pipeline Inspector
 
-GraphAudio is a read-only Windows desktop tool for answering "Which process is sending or receiving audio, on which device, and which channels currently carry signal?" It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in one graph.
+GraphAudio is a read-only Windows desktop tool for answering “Which process is sending or receiving audio, on which device, and which channels currently carry signal?” It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in one graph.
 
 ## Build and launch
 
@@ -51,4 +51,3 @@ Configured APO assignments and server paths provide installation evidence. Runti
 - [Audio sessions](https://learn.microsoft.com/windows/win32/coreaudio/audio-sessions)
 - [Channel masks](https://learn.microsoft.com/windows-hardware/drivers/audio/channel-mask)
 - [Audio Processing Object architecture](https://learn.microsoft.com/windows-hardware/drivers/audio/audio-processing-object-architecture)
-
