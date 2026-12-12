@@ -46,6 +46,9 @@ internal static class GraphText {
                     Line();
                     Line($"DEVICE  {snapshot.Nodes[group.Key].Name} | {snapshot.Nodes[group.Key].State}");
                     Line(group.Key);
+                    Line("SKU: "+DeviceProfile.Sku(snapshot,group.Key));
+                    foreach(var spec in snapshot.Specifications.GetValueOrDefault(group.Key)??new())
+                        Line(spec.Key+": "+spec.Value);
                     if(snapshot.Offload.TryGetValue(group.Key,out var capability))Line("Media offload: "+capability);
                     Line("Windows audio engine (audiodg.exe) | host association unverified");
                 }

@@ -67,7 +67,7 @@ internal static class EffectAudit {
     }
 }
 
-internal record Change(DateTime TimeUtc,string Device,string Component,string Property,string Before,string After);
+internal record Change(DateTime TimeUtc,string Device,string Component,string Property,string Before,string After,string Details="");
 internal static class AuditHistory {
     internal static IEnumerable<Change> Compare(Snapshot previous,Snapshot current){
         foreach(var id in previous.Nodes.Keys.Union(current.Nodes.Keys)){
@@ -78,11 +78,31 @@ internal static class AuditHistory {
             var effect=current.Effects.GetValueOrDefault(id);
             string? endpoint=(effect??oldEffect)?.Endpoint;
             endpoint??=current.Edges.Concat(previous.Edges).FirstOrDefault(e=>e.From==id && e.Relation=="Endpoint association")?.To;
+            if(node.Kind=="Endpoint")endpoint=id;
             string device=endpoint==null?node.Kind:(current.Nodes.GetValueOrDefault(endpoint)??previous.Nodes.GetValueOrDefault(endpoint))?.Name??endpoint;
             var assignment=effect??oldEffect;
             string label=assignment==null?node.Name:$"{assignment.Stage} · {assignment.PathType} · {node.Name}";
             Change Row(string field,string? a,string? b)=>new(current.FinishedUtc,device,label,field,a??"Unobserved",b??"Unobserved");
-            if(before?.State!=after?.State)yield return Row(node.Kind=="APO"?"Host observation":"State",before?.State,after?.State);
+            if(node.Kind=="Endpoint"){
+                var leftSpecs=previous.Specifications.GetValueOrDefault(id)??new();
+                var rightSpecs=current.Specifications.GetValueOrDefault(id)??new();
+                if(before!=null && after!=null){
+                    foreach(var key in leftSpecs.Keys.Union(rightSpecs.Keys)){
+                        var oldValue=leftSpecs.GetValueOrDefault(key);
+                        var newValue=rightSpecs.GetValueOrDefault(key);
+                        if(oldValue!=newValue)yield return Row(key,oldValue,newValue);
+                    }
+                    if(before.Name!=after.Name)yield return Row("Device name",before.Name,after.Name);
+                    if(previous.Offload.GetValueOrDefault(id)!=current.Offload.GetValueOrDefault(id))
+                        yield return Row("Media offload",previous.Offload.GetValueOrDefault(id),current.Offload.GetValueOrDefault(id));
+                }
+                if(before?.State!=after?.State){
+                    string action=DeviceProfile.Transition(before?.State,after?.State);
+                    yield return Row(action,before?.State,after?.State) with{Details=DeviceProfile.Describe(after==null?previous:current,id)};
+                }
+                continue;
+            }
+            if(before?.State!=after?.State)yield return Row(node.Kind=="APO"?before==null?"Effect assigned":after==null?"Assignment disappeared":"Host observation":"State",before?.State,after?.State);
             if(oldEffect==null || effect==null)continue;
             if(oldEffect.Dll!=effect.Dll)yield return Row("DLL",oldEffect.Dll,effect.Dll);
             string a=string.Join(", ",oldEffect.Modes),b=string.Join(", ",effect.Modes);

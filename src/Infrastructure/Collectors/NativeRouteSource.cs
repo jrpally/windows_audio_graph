@@ -14,10 +14,15 @@ internal sealed class NativeRouteSource : IRouteSource {
         try {
             var routes=new List<RouteSample>();
             var gaps=new List<string>();
+            var notices=new List<EndpointNotice>();
             int tick=0;
             while(await process.StandardOutput.ReadLineAsync(cancellation) is string line){
                 var fields=line.Split('\t').Select(Uri.UnescapeDataString).ToArray();
                 switch(fields[0]){
+                    case "event":
+                        if(fields.Length==5 && long.TryParse(fields[4],out long stamp) && stamp>=0 && stamp<=DateTime.MaxValue.ToFileTimeUtc())
+                            notices.Add(new(fields[1],fields[2],fields[3],DateTime.FromFileTimeUtc(stamp)));
+                        break;
                     case "error":
                         gaps.Add(string.Join(" · ",fields.Skip(1)));
                         break;
@@ -26,7 +31,8 @@ internal sealed class NativeRouteSource : IRouteSource {
                         else gaps.Add("Malformed route sample");
                         break;
                     case "frame":
-                        yield return new RouteFrame(routes.ToArray(),gaps.ToArray(),tick%8==0);
+                        yield return new RouteFrame(routes.ToArray(),gaps.ToArray(),tick%8==0,notices.ToArray());
+                        notices.Clear();
                         routes.Clear();
                         if(++tick%8==0)gaps.Clear();
                         break;

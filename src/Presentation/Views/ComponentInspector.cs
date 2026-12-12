@@ -84,6 +84,12 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
             summary.Add(fields[0]);
             summary.Add(new("Windows reported",$"{node.Name} · {node.State}"));
             technical.Add(new("Component ID",node.Id));
+            if(node.Kind=="Endpoint"){
+                fields.Add(new("SKU",DeviceProfile.Sku(snapshot,node.Id)));
+                foreach(var spec in snapshot.Specifications.GetValueOrDefault(node.Id)??new())
+                    fields.Add(new(spec.Key,spec.Value));
+                technical.Add(new("Device profile",DeviceProfile.Describe(snapshot,node.Id)));
+            }
             fields.Add(new("Component",node.Kind));fields.Add(new("State",node.State));
             foreach(var edge in snapshot.Edges.Where(e=>e.From==node.Id||e.To==node.Id)){
                 var other=snapshot.Nodes.GetValueOrDefault(edge.From==node.Id?edge.To:edge.From);

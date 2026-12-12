@@ -99,3 +99,9 @@ The render graph queries media offload capability through IAudioClient2. Only a 
 
 Related components are matched using endpoint identifiers and installed APO publisher metadata. A name match alone cannot establish ownership. Empty panels are hidden. The JSON report includes shared section names and changes between complete observations.
 Drag a graph card to reposition it. Its meters and connections follow. Drag empty space to pan, or enable **Pan (drag)** to pan from any card. **Reset layout** restores automatic placement for the selected graph. Positions persist across live refreshes within the current application session.
+
+### Device events and specifications
+
+Use **Event history** to open the searchable timeline. Double-click a row to read its timestamp and evidence. Windows notifications report endpoint additions, removal, state, default role and property changes. Inventory comparisons also track sessions, effect assignments, host observations, related services and device mix changes. Notification and inventory rows can describe the same transition. A first observation does not establish that the hardware is newly purchased or installed.
+
+**Diagnostics → Devices** shows reported endpoint metadata, SKU when explicitly provided and the configured effect count. Double-click for device details. The latest 2,000 events are retained in memory. Export AI JSON or save a QA report before closing. Freeze pauses inventory and meter updates while endpoint notifications continue.

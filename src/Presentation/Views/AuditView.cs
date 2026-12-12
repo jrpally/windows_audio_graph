@@ -21,6 +21,9 @@ internal sealed class AuditView : DockPanel {
     readonly TabControl pages=new();
     readonly DataGrid effects=new(),routes=new(),findings=new(),timeline=new(),comparison=new(),vendors=new();
     readonly List<Change> history=new();
+    readonly Dictionary<string,string> deviceStates=new();
+    Dictionary<string,string> formats=new();
+    readonly DataGrid inventory=new();
     Snapshot? latest,baseline;
     List<EffectRow> effectRows=[];
     List<RouteRow> routeRows=[];
@@ -64,7 +67,9 @@ internal sealed class AuditView : DockPanel {
         AddPage("APO Explorer",effects);
         AddPage("Session paths",routes);
         AddPage("Effect checks",findings);
+        AddPage("Devices",inventory);
         AddPage("Timeline",timeline);
+
         AddPage("Compare",comparison);
         AddPage("Vendor evidence",vendors);
         search.TextChanged+=(_,_)=>Refresh();
@@ -86,7 +91,7 @@ internal sealed class AuditView : DockPanel {
         table.RowHeight=32;
         table.MaxColumnWidth=500;
         table.AutoGeneratingColumn+=(_,e)=>{
-            if(e.PropertyName=="Id")e.Cancel=true;
+            if(e.PropertyName is "Id" or "Details")e.Cancel=true;
             else if(e.Column is DataGridTextColumn column){
                 var style=new Style(typeof(TextBlock));
                 style.Setters.Add(new Setter(TextBlock.MarginProperty,new Thickness(6)));
@@ -101,16 +106,81 @@ internal sealed class AuditView : DockPanel {
 
     void Open(){
         var selected=((pages.SelectedItem as TabItem)?.Content as DataGrid)?.SelectedItem;
-        string? id=selected switch{EffectRow e=>e.Id,Finding f=>f.Id,RouteRow r=>r.Id,_=>null};
+        if(selected is Change entry){
+            var box=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                Background=Brushes.Black,Foreground=Brushes.White,Padding=new Thickness(16),FontSize=15,
+                Text=$"{entry.TimeUtc:yyyy-MM-dd HH:mm:ss.fff} UTC\n{entry.Device}\n{entry.Component}\n\n{entry.Property}\nBefore: {entry.Before}\nAfter: {entry.After}\n\n{entry.Details}"};
+            new Window{Title="Event details",Owner=Window.GetWindow(this),Content=box,Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterOwner}.Show();
+            return;
+        }
+        string? id=selected switch{DeviceRow d=>d.Id,EffectRow e=>e.Id,Finding f=>f.Id,RouteRow r=>r.Id,_=>null};
         if(id!=null)Inspect?.Invoke(id);
         else if(selected!=null)MessageBox.Show(Window.GetWindow(this),selected.ToString(),"Observation");
     }
 
+    internal record DeviceRow(string Device,string State,string Direction,string SKU,int Effects,string Specs,string Id);
+    internal void ShowTimeline()=>pages.SelectedItem=pages.Items.OfType<TabItem>().Single(t=>t.Content==timeline);
+    internal void Register(EndpointNotice[] notices){
+        foreach(var n in notices){
+            var name=latest?.Nodes.GetValueOrDefault(n.Id)?.Name??(n.Id.Length==0?"No default device":n.Id);
+            var prior=deviceStates.GetValueOrDefault(n.Id);
+            string action=n.Action;
+            string detail=n.Detail;
+            string before="—";
+            if(action=="Endpoint state"){
+                detail=detail switch{"1"=>"Active","2"=>"Disabled","4"=>"Absent","8"=>"Unplugged",_=>"Unknown"};
+                before=prior??"Unknown";
+                action=DeviceProfile.Transition(prior,detail);
+                deviceStates[n.Id]=detail;
+            }
+            if(action=="Endpoint removed")deviceStates.Remove(n.Id);
+            string profile=action=="Endpoint removed" && latest?.Nodes.ContainsKey(n.Id)==true
+                ? DeviceProfile.Describe(latest,n.Id):n.Id;
+            history.Insert(0,new(n.TimeUtc,name,"Windows notification",action,before,detail.Length==0?n.Id:detail,profile));
+        }
+        Trim();
+        if(notices.Length>0)Refresh();
+    }
+    void Trim(){
+        if(history.Count>2000)history.RemoveRange(2000,history.Count-2000);
+    }
+
     public void Update(Snapshot sample,Dictionary<string,Signal> meters,AudioEvents trace){
+        for(int i=0;i<history.Count;i++){
+            var entry=history[i];
+            if(entry.Component=="Windows notification" && sample.Directions.ContainsKey(entry.Details)
+                && sample.Nodes.TryGetValue(entry.Details,out var observed)){
+                var description=DeviceProfile.Describe(sample,entry.Details);
+                if(meters.TryGetValue(entry.Details,out var meter))
+                    description+=$"\nDevice mix: {ChannelPanel.Layout(meter.Channels,meter.Mask)} · {meter.Rate} Hz · {meter.Spatial}";
+                history[i]=entry with{Device=observed.Name,Details="First inventory after notification\n"+description};
+            }
+        }
         if(latest!=null){
             history.InsertRange(0,AuditHistory.Compare(latest,sample));
-            if(history.Count>500)history.RemoveRange(500,history.Count-500);
+            foreach(var finding in sample.Problems.Except(latest.Problems))
+                history.Insert(0,new(sample.FinishedUtc,"Audio inventory","Diagnostics","New finding","—",finding));
+
         }
+        var next=new Dictionary<string,string>();
+        foreach(var endpoint in sample.Directions.Keys){
+            if(!sample.Nodes.TryGetValue(endpoint,out var device))continue;
+            deviceStates[endpoint]=device.State;
+            if(!meters.TryGetValue(endpoint,out var reading))continue;
+            string format=$"{ChannelPanel.Layout(reading.Channels,reading.Mask)} · {reading.Rate} Hz · {reading.Spatial}";
+            next[endpoint]=format;
+            if(formats.TryGetValue(endpoint,out var prior) && prior!=format)
+                history.Insert(0,new(sample.FinishedUtc,device.Name,"Device mix","Format or spatial change",prior,format,DeviceProfile.Describe(sample,endpoint)));
+        }
+        if(latest!=null){
+            foreach(var service in sample.Vendor.Services){
+                var old=latest.Vendor.Services.FirstOrDefault(v=>v.Name==service.Name);
+                if(old!=null && old!=service)history.Insert(0,new(sample.FinishedUtc,service.Name,"Related service","State or PID",
+                    $"{old.State} {old.Pid}",$"{service.State} {service.Pid}"));
+            }
+        }
+        formats=next;
+        Trim();
         latest=sample;
         var endpoints=sample.Nodes.Values.Where(n=>n.Kind=="Endpoint").OrderByDescending(n=>n.State=="Active").ThenBy(n=>n.Name).ToArray();
         if(devices.ItemsSource is not Node[] previous || !previous.SequenceEqual(endpoints)){
@@ -158,14 +228,17 @@ internal sealed class AuditView : DockPanel {
             table.ItemsSource=data;
             table.SelectedItem=data.FirstOrDefault(r=>Equals(r,previous));
         }
+        Bind(inventory,latest.Nodes.Values.Where(n=>n.Kind=="Endpoint").Select(n=>new DeviceRow(n.Name,n.State,
+            latest.Directions.GetValueOrDefault(n.Id,"Unknown"),DeviceProfile.Sku(latest,n.Id),
+            latest.Effects.Values.Count(a=>a.Endpoint==n.Id),DeviceProfile.Describe(latest,n.Id),n.Id)));
         Bind(effects,effectRows);
         Bind(routes,routeRows);
         Bind(findings,latest.Diagnostics.OrderBy(f=>f.Severity=="Error"?0:f.Severity=="Warning"?1:2));
-        Bind(timeline,history);
+        Bind(timeline,history.OrderByDescending(c=>c.TimeUtc));
         Bind(comparison,differences);
         Bind(vendors,latest.VendorComponents.Distinct().Select(v=>new{Observation=v}));
         string reference=baseline==null?"Set a baseline to compare subsequent samples":$"Baseline {baseline.FinishedUtc:HH:mm:ss} UTC · {differences.Count} changes";
-        status.Text=$"{latest.FinishedUtc:HH:mm:ss} UTC · {effectRows.Count} assignments · {latest.Diagnostics.Count} checks flagged · {reference}\nInventory sampled every ~3 seconds. DLL presence alone cannot confirm APO execution.";
+        status.Text=$"{latest.FinishedUtc:HH:mm:ss} UTC · {history.Count} events · {effectRows.Count} assignments · {latest.Diagnostics.Count} checks flagged · {reference}\nInventory sampled every ~3 seconds. DLL presence alone cannot confirm APO execution.";
     }
 
     internal object Export()=>new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};

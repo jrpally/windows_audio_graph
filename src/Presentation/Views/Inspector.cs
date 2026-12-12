@@ -103,11 +103,19 @@ public sealed class Inspector : Window {
 
         audit.Inspect+=id=>{if(current==null)return;selection=id;explanation=null;ShowDetails(current);OpenComponent();};
         tabs.Items.Add(new TabItem{Header="Diagnostics",Content=audit});
+        var eventLog=new Button{Content="Event history",Padding=freeze.Padding};
+        bar.Children.Add(eventLog);
+        eventLog.Click+=(_,_)=>{tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>t.Content==audit);audit.ShowTimeline();};
+        var wake=new SemaphoreSlim(0,1);
         Closed+=(_,_)=>{stop.Cancel();audioEvents.Dispose();};
         Loaded+=async (_,_)=>{
             while(!stop.IsCancellationRequested){
                 try{
                     await foreach(var frame in source.Read(stop.Token)){
+                        if(frame.Notices is {Length:>0} notices){
+                            audit.Register(notices);
+                            if(wake.CurrentCount==0)wake.Release();
+                        }
                         if(!frozen)live.Paint(frame);
                     }
                 }
@@ -126,7 +134,9 @@ public sealed class Inspector : Window {
                         }
                     }
                 }catch(Exception e){if(!stop.IsCancellationRequested)status.Text="Collection interrupted · "+e.Message;}
-                try{await Task.Delay(3000,stop.Token);}catch(OperationCanceledException){break;}
+                try{
+                    if(await wake.WaitAsync(3000,stop.Token))await Task.Delay(350,stop.Token);
+                }catch(OperationCanceledException){break;}
             }
         };
     }

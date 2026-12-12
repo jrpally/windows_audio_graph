@@ -8,6 +8,10 @@
 #include <endpointvolume.h>
 #include <winrt/Windows.Media.Audio.h>
 #include <bit>
+#include <mutex>
+#include <propsys.h>
+#include <propvarutil.h>
+#include <wrl/implements.h>
 #include <cstring>
 #include <vector>
 #include <iostream>
@@ -61,6 +65,41 @@ void sessions(IMMDevice* device,const wstring& endpoint){
         row({L"session",endpoint,id.str(),owner,status,SUCCEEDED(pidResult) && pidResult!=S_OK?L"Initial process of shared session":L"Session process"});
     }
 }
+wstring propertyName(const PROPERTYKEY& key){
+    ComText text;
+    if(SUCCEEDED(PSGetNameFromPropertyKey(key,&text.value)))return text.str();
+    wchar_t guid[40]{};
+    StringFromGUID2(key.fmtid,guid,40);
+    return wstring(guid)+L","+std::to_wstring(key.pid);
+}
+
+void specifications(IPropertyStore* props,const wstring& endpoint){
+    DWORD count{};
+    if(!props || !ok(props->GetCount(&count),L"Device properties",endpoint))return;
+    for(DWORD i=0;i<count;++i){
+        PROPERTYKEY key{};
+        if(FAILED(props->GetAt(i,&key)))continue;
+        auto name=propertyName(key);
+        if(key==PKEY_Device_HardwareIds)name=L"Hardware IDs";
+        else if(key==PKEY_Device_Manufacturer)name=L"Manufacturer";
+        else if(key==PKEY_Device_DriverVersion)name=L"Driver version";
+        else if(key==PKEY_Device_InstanceId)name=L"Instance ID";
+        else if(key==PKEY_Device_ContainerId)name=L"Container ID";
+        else if(key==PKEY_Device_ModelId)name=L"Model ID";
+        else if(key==PKEY_Device_DeviceDesc)name=L"Description";
+        else if(key==PKEY_AudioEndpoint_FormFactor)name=L"Form factor code";
+        else if(key==PKEY_AudioEndpoint_PhysicalSpeakers)name=L"Speaker mask";
+        else if(name.find(L"SKU")==wstring::npos && name.find(L"Sku")==wstring::npos &&
+                name.find(L"Model")==wstring::npos && name.find(L"ProductName")==wstring::npos &&
+                name.find(L"Manufacturer")==wstring::npos && name.find(L"DriverProvider")==wstring::npos)continue;
+        PROPVARIANT value{};
+        ComText text;
+        if(SUCCEEDED(props->GetValue(key,&value)) && SUCCEEDED(PropVariantToStringAlloc(value,&text.value)) && !text.str().empty())
+            row({L"spec",endpoint,name,text.str()});
+        PropVariantClear(&value);
+    }
+}
+
 int collect(){
     ComPtr<IMMDeviceEnumerator> enumerator;
     if(!ok(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&enumerator)),L"Create endpoint enumerator")) return 1;
@@ -77,6 +116,7 @@ int collect(){
             if(ok(device->OpenPropertyStore(STGM_READ,&props),L"Endpoint property store",id.str()) &&
                ok(props->GetValue(PKEY_Device_FriendlyName,&value),L"Endpoint name",id.str()) && value.vt==VT_LPWSTR && value.pwszVal) name=value.pwszVal;
             PropVariantClear(&value);
+            specifications(props.Get(),id.str());
             if(flow==eRender){
                 ComPtr<IAudioClient2> client;
                 BOOL capable=FALSE;
@@ -184,10 +224,57 @@ std::vector<Route> discoverRoutes(){
     }
     return routes;
 }
+class Notifications final : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,IMMNotificationClient>{
+    std::mutex gate;
+    std::vector<std::vector<wstring>> pending;
+    unsigned dropped{};
+    HRESULT add(LPCWSTR id,const wstring& kind,const wstring& detail=L""){
+        FILETIME time{};
+        GetSystemTimeAsFileTime(&time);
+        ULARGE_INTEGER stamp{};
+        stamp.LowPart=time.dwLowDateTime;
+        stamp.HighPart=time.dwHighDateTime;
+        std::lock_guard lock(gate);
+        if(pending.size()<2048)pending.push_back({id?id:L"",kind,detail,std::to_wstring(stamp.QuadPart)});
+        else ++dropped;
+        return S_OK;
+    }
+public:
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR id) override{return add(id,L"Endpoint added");}
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override{return add(id,L"Endpoint removed");}
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR id,DWORD state) override{
+        return add(id,L"Endpoint state",std::to_wstring(state));
+    }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow,ERole role,LPCWSTR id) override{
+        return add(id,L"Default changed",wstring(flow==eRender?L"Playback":L"Capture")+L" / "+
+            (role==eConsole?L"Console":role==eMultimedia?L"Multimedia":L"Communications"));
+    }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR id,const PROPERTYKEY key) override{
+        return add(id,L"Property changed",propertyName(key));
+    }
+    bool flush(){
+        std::vector<std::vector<wstring>> batch;
+        unsigned lost{};
+        {
+            std::lock_guard lock(gate);
+            batch.swap(pending);
+            lost=dropped;
+            dropped=0;
+        }
+        if(lost)row({L"error",L"Endpoint notifications dropped",std::to_wstring(lost)});
+        for(const auto& item:batch)row({L"event",item[0],item[1],item[2],item[3]});
+        return !batch.empty();
+    }
+};
+
 void monitor(){
+    auto observer=Microsoft::WRL::Make<Notifications>();
+    ComPtr<IMMDeviceEnumerator> devices;
+    bool subscribed=ok(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&devices)),L"Notification setup") &&
+        ok(devices->RegisterEndpointNotificationCallback(observer.Get()),L"Endpoint notifications");
     std::vector<Route> routes;
     for(unsigned tick=0;;++tick){
-        if(tick%8==0)routes=discoverRoutes();
+        if(observer->flush() || tick%8==0)routes=discoverRoutes();
         for(auto& route:routes){
             float peak{};auto hr=route.meter?route.meter->GetPeakValue(&peak):route.meterStatus;
             wchar_t code[16];swprintf_s(code,L"0x%08X",(unsigned)hr);
@@ -199,7 +286,7 @@ void monitor(){
                 SUCCEEDED(hr)?std::to_wstring(peak):L"",code,std::to_wstring(route.channels),std::to_wstring(route.mask),std::to_wstring(route.rate),route.formatSource,route.spatial,peaks});
         }
         row({L"frame"});std::cout.flush();
-        if(!std::cout.good())return;
+        if(!std::cout.good()){if(subscribed)devices->UnregisterEndpointNotificationCallback(observer.Get());return;}
         Sleep(250);
     }
 }

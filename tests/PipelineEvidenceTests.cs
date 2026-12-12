@@ -204,6 +204,24 @@ internal static class PipelineEvidenceTests {
         audit.Measure(new Size(1000,600));
         audit.Arrange(new Rect(0,0,1000,600));
         audit.Update(snapshot,new(),trace);
+        if(DeviceProfile.Transition("Disabled","Active")!="Device enabled" ||
+            DeviceProfile.Transition("Unplugged","Active")!="Device connected" ||
+            DeviceProfile.Transition(null,"Active")!="Endpoint first seen")throw new Exception("Device state misclassified");
+        var added=new Snapshot{FinishedUtc=DateTime.UtcNow};
+        added.Add(new("new","Endpoint","Test headset","Active","Test","fixture"));
+        added.Directions["new"]="Render";
+        added.Specifications["new"]=new(){["Model ID"]="Model-42"};
+        if(!DeviceProfile.Sku(added,"new").StartsWith("Unknown"))throw new Exception("Model treated as SKU");
+        added.Specifications["new"]["System.Devices.Sku"]="SKU-123";
+        added.Effects["fx"]=assignment with{Endpoint="new"};
+        added.Add(new("fx","APO",assignment.Name,assignment.Runtime,"Fixture","Test"));
+        EffectAudit.Run(added);
+        audit.Register([new EndpointNotice("new","Endpoint added","",DateTime.UtcNow)]);
+        audit.Update(added,new(),trace);
+        audit.ShowTimeline();
+        var events=System.Text.Json.JsonSerializer.Serialize(audit.Export());
+        if(!events.Contains("SKU-123") || !events.Contains("Test headset") || !events.Contains("Sample APO") ||
+           !events.Contains("Windows notification"))throw new Exception("Device history missing evidence");
         var sessionPanel=new ChannelPanel(true);
         sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
         if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))
