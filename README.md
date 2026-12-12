@@ -64,8 +64,9 @@ To build and test a package locally, run `.\Release.ps1 -Tag v1.2.3` in PowerShe
 
 ### Automatic build numbers
 
-Every push to main or a release tag starts a numbered Windows build. The Actions run number appears in the download name and the fourth component of the Windows file version. For example, build 42 of v1.2.3 produces GraphAudio-v1.2.3-build.42-win-x64.zip with file version 1.2.3.42. Retrying the same workflow run preserves its number. Main builds use the highest reachable stable version tag, starting at v0.1.0 before the first tag. Download main builds from the Actions run. Pushing a version tag also publishes the tested files to Releases.
+Every push to main or a release tag starts a numbered Windows build. The Actions run number appears in the download name and the fourth component of the Windows file version. For example, build 42 of v1.2.3 produces GraphAudio-v1.2.3-build.42-win-x64.zip with file version 1.2.3.42. Retrying the same workflow run preserves its number. Main builds read VERSION. Bumping VERSION to an unpublished tag publishes the tested main build as that release. Download main builds from the Actions run. Pushing a version tag also publishes the tested files to Releases.
 
 
 SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and composite lists 13–20. Composite entries use stage-mode keys 5–12; mode key 13 is software fallback. The inspector reads both MMDevices branches, HKCR registrations and matching audio processing driver-class registrations. Capture, offload and vendor components are drawn separately. Named-section discovery reads directory entries only and a matching section name does not establish ownership.
+
 

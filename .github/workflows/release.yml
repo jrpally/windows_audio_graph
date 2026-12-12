@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     outputs:
-      first_release: ${{ steps.package.outputs.first_release }}
+      new_release: ${{ steps.package.outputs.new_release }}
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +25,11 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           if ($env:GITHUB_REF_TYPE -ne 'tag') {
-            $tag = git tag --merged HEAD --sort=-version:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
-            if (!$tag) {
-              $tag = 'v0.1.0'
-              if ($env:GITHUB_REF -eq 'refs/heads/main') { 'first_release=true' >> $env:GITHUB_OUTPUT }
+            $version = (Get-Content VERSION -Raw).Trim()
+            if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid VERSION' }
+            $tag = $version
+            if ($env:GITHUB_REF -eq 'refs/heads/main' -and !(git tag --list $tag)) {
+              "new_release=$tag" >> $env:GITHUB_OUTPUT
             }
           }
           ./Release.ps1 -Tag $tag -BuildNumber $env:GITHUB_RUN_NUMBER
@@ -42,7 +43,7 @@ jobs:
           overwrite: true
   publish:
     needs: build
-    if: github.ref_type == 'tag' || needs.build.outputs.first_release == 'true'
+    if: github.ref_type == 'tag' || needs.build.outputs.new_release != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,10 +54,12 @@ jobs:
           path: package
       - name: Publish tested assets
         env:
+          NEW_RELEASE: ${{ needs.build.outputs.new_release }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == "branch" ]]; then
-            gh release create v0.1.0 package/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "GraphAudio v0.1.0"
+            gh release create "$NEW_RELEASE" package/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "GraphAudio $NEW_RELEASE"
             exit
           fi
           gh release create "$GITHUB_REF_NAME" package/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GraphAudio $GITHUB_REF_NAME"
+

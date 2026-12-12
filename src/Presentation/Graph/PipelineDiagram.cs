@@ -138,7 +138,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             int engineTop=Math.Min(Y(440),Y(880))-38;
             Place(new Rectangle{Width=width-12,Height=565,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}},x,engineTop);
             Place(new TextBlock{Text="audiodg.exe · schematic · host association unknown",Foreground=Brushes.White},x+8,engineTop+3);
-            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name,FontSize=17,Foreground=Brushes.White},x+8,0);
+            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,0);
             void Meter(Node node,double px,int y,bool stream){
                 var label=new TextBlock{Width=218,Background=Brushes.Black,Foreground=Brushes.White,TextAlignment=TextAlignment.Center};
                 var bar=new ProgressBar{Minimum=0,Maximum=60,Width=212,Height=5,Foreground=Brushes.MediumSeaGreen};
@@ -153,7 +153,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 var items=effects.Where(p=>p.Value.PathType==path &&
                     (p.Value.Stage==stage || stage=="SFX"&&p.Value.Stage=="LFX" || stage=="EFX"&&p.Value.Stage=="GFX")).ToArray();
                 var stack=new StackPanel();
-                stack.Children.Add(new TextBlock{Text=stage+" · "+path,FontWeight=FontWeights.Bold,Foreground=Brushes.White});
+                stack.Children.Add(new TextBlock{Text=(stage switch{"SFX"=>"SFX — Stream effects","MFX"=>"MFX — Mode effects",_=>"EFX — Endpoint effects"})+" · "+path,FontWeight=FontWeights.Bold,Foreground=Brushes.White});
                 if(items.Length==0)stack.Children.Add(new TextBlock{Text="No assignment observed",Foreground=Brushes.Silver});
                 foreach(var (key,a) in items){
                     var text=new TextBlock{Text=$"{a.Form} · {a.Name}\n{a.Runtime}",Foreground=Brushes.LightSteelBlue,ToolTip=s.Nodes[key].Evidence,TextTrimming=TextTrimming.CharacterEllipsis};
@@ -218,6 +218,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         canvas.Height=1480;
     }
 }
+
 
 
 

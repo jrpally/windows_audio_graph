@@ -16,6 +16,17 @@ internal static class PipelineEvidenceTests {
         foreach(bool capture in new[]{false,true}){
             graph.Live(snapshot,false,_=>{},capture);
             var titles=canvas.Children.OfType<Border>().Select(b=>(b.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text).ToArray();
+            var boxes=canvas.Children.OfType<Border>().ToArray();
+            double StageTop(string prefix){
+                var stage=boxes.Single(b=>b.Child is ScrollViewer {Content:StackPanel stack}
+                    && stack.Children[0] is TextBlock heading && heading.Text.StartsWith(prefix) && heading.Text.EndsWith("Software"));
+                return Canvas.GetTop(stage);
+            }
+            double CardTop(string name)=>Canvas.GetTop(boxes.Single(b=>b.Child is StackPanel stack && stack.Children[0] is TextBlock title && title.Text==name));
+            double[] levels=[StageTop("SFX"),CardTop("Mix per processing mode"),StageTop("MFX"),CardTop("Mix"),StageTop("EFX")];
+            if(capture)Array.Reverse(levels);
+            if(levels.Zip(levels.Skip(1)).Any(pair=>pair.Second-pair.First<80))
+                throw new Exception("Effect and mixer cards overlap or appear out of order");
             if(!titles.Contains((capture?"Capture":"Render")+" device") || titles.Contains((capture?"Render":"Capture")+" device"))
                 throw new Exception("Capture and render inventories crossed");
         }
@@ -25,3 +36,4 @@ internal static class PipelineEvidenceTests {
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
