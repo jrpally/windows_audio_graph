@@ -91,6 +91,11 @@ internal static class PipelineEvidenceTests {
             foreach(bool capture in new[]{false,true})
             foreach(bool grab in new[]{false,true}){
                 liveDiagram.Live(snapshot,false,_=>{},capture);
+                liveDiagram.SignalFrame(new Dictionary<string,Signal>{
+                    [capture?"Capture":"Render"]=new Signal(capture?"Capture":"Playback",0.2,2,3,48000,"Test","",[0.1,0.2])
+                });
+                host.UpdateLayout();
+                if(scroll.ScrollableHeight<=0)throw new Exception("Live meters disabled graph scrolling");
                 host.UpdateLayout();
                 pan.IsChecked=grab;
                 scroll.ScrollToTop();
@@ -114,6 +119,11 @@ internal static class PipelineEvidenceTests {
                 host.UpdateLayout();
                 if(scroll.VerticalOffset<=start)throw new Exception("Drag did not move while pressed");
                 liveDiagram.Live(snapshot,false,_=>{},capture);
+                liveDiagram.SignalFrame(new Dictionary<string,Signal>{
+                    [capture?"Capture":"Render"]=new Signal(capture?"Capture":"Playback",0.2,2,3,48000,"Test","",[0.1,0.2])
+                });
+                host.UpdateLayout();
+                if(scroll.ScrollableHeight<=0)throw new Exception("Live meters disabled graph scrolling");
                 host.UpdateLayout();
                 client.Y-=80;
                 SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));

@@ -73,8 +73,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             frame.TryGetValue(id,out var signal);
             if(channels.TryGetValue(id,out var panel)){
                 if(id.StartsWith("session:")){panel.Facts=events?.Find(id[8..]);panel.Reason=events?.Status??"no correlated stream event";}
-                panel.Update(signal);panel.Measure(new Size(panel.Width,double.PositiveInfinity));
-                canvas.Height=Math.Max(canvas.Height,Canvas.GetTop(panel)+panel.DesiredSize.Height+10);
+                // The fixed-height meter viewer owns its content layout.
+                panel.Update(signal);
             }
             var peak=signal?.Peak;
             var direction=signal?.Direction switch {"Playback"=>"↓ Playback","Capture"=>"↑ Capture",_=>"Signal"};
