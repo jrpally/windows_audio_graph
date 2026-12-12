@@ -120,7 +120,18 @@ public sealed class Inspector : Window {
         scroll.ScrollChanged+=(_,_)=>position.Text=scroll.ScrollableHeight>0
             ? $"Drag up or down  {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
             : "Full height visible";
-        tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
+        tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);
+        var export=new Button{Content="Export PNG",Margin=jump.Margin,Padding=jump.Padding};
+        var menu=new ContextMenu{PlacementTarget=export,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
+        var currentView=new MenuItem{Header="Current view"};
+        var fullGraph=new MenuItem{Header="Full graph"};
+        currentView.Click+=(_,_)=>GraphImage.Save(surface,scroll,false);
+        fullGraph.Click+=(_,_)=>GraphImage.Save(surface,scroll,true);
+        menu.Items.Add(currentView);
+        menu.Items.Add(fullGraph);
+        export.Click+=(_,_)=>menu.IsOpen=true;
+        tools.Children.Add(export);
+        tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
         return host;
     }
     void Draw(Snapshot s){

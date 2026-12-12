@@ -138,6 +138,35 @@ internal static class PipelineEvidenceTests {
                 host.UpdateLayout();
                 if(Math.Abs(scroll.VerticalOffset-start)>1.5)throw new Exception("Reverse drag failed");
             }
+            panCanvas.Children.Clear();
+            panCanvas.Background=System.Windows.Media.Brushes.Black;
+            panCanvas.Width=1800;
+            panCanvas.Height=1600;
+            var marker=new Border{Width=120,Height=120,Background=System.Windows.Media.Brushes.Red};
+            Canvas.SetLeft(marker,200);
+            Canvas.SetTop(marker,600);
+            panCanvas.Children.Add(marker);
+            foreach(double scale in new[]{1.0,0.5}){
+                panCanvas.LayoutTransform=new System.Windows.Media.ScaleTransform(scale,scale);
+                host.UpdateLayout();
+                scroll.ScrollToHorizontalOffset(200*scale);
+                scroll.ScrollToVerticalOffset(600*scale);
+                host.UpdateLayout();
+                foreach(bool full in new[]{true,false}){
+                    var image=GraphImage.Capture(panCanvas,scroll,full);
+                    using var png=new System.IO.MemoryStream();
+                    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    encoder.Save(png);
+                    png.Position=0;
+                    var decoded=System.Windows.Media.Imaging.BitmapFrame.Create(png);
+                    var pixel=new byte[4];
+                    int x=(int)((full?240:10)*image.DpiX/96);
+                    int y=(int)((full?640:10)*image.DpiY/96);
+                    decoded.CopyPixels(new Int32Rect(x,y,1,1),pixel,4,0);
+                    if(pixel[2]!=255)throw new Exception($"Missing PNG marker, full={full}, scale={scale}");
+                }
+            }
         }finally{window.Close();}
         var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");
         snapshot.Effects["effect"]=assignment;
