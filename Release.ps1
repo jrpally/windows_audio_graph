@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^v[0-9]+\.[0-9]+\.[0-9]+$')][string]$Tag,
+    [ValidateRange(0,65534)][int]$BuildNumber = 0,
     [switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
@@ -14,8 +15,10 @@ try {
             throw 'Publish from a clean checkout of the tagged commit.'
         }
     }
-    $output = "bin/package/$Tag"
-    & .\build.cmd -o $output
+    $version = $Tag.Substring(1)
+    $package = if ($BuildNumber) { "$Tag-build.$BuildNumber" } else { $Tag }
+    $output = "bin/package/$package"
+    & .\build.cmd -o $output "-p:Version=$version" "-p:FileVersion=$version.$BuildNumber" "-p:InformationalVersion=$package"
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 
     foreach ($test in '--test-layouts','--test-flow') {
@@ -25,7 +28,7 @@ try {
     & .\Test-Inventory.ps1 -ReleaseDirectory $output
     $assets = @('AudioInspector.exe','AudioInspector.dll','AudioInspector.deps.json','AudioInspector.runtimeconfig.json','collector.exe') |
         ForEach-Object { (Get-Item -LiteralPath (Join-Path $output $_)).FullName }
-    $archive = "bin/GraphAudio-$Tag-win-x64.zip"
+    $archive = "bin/GraphAudio-$package-win-x64.zip"
     Compress-Archive -LiteralPath ($assets + (Get-Item README.md).FullName) -DestinationPath $archive -Force
     $checksum = "$archive.sha256"
     $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
