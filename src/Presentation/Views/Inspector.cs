@@ -106,14 +106,8 @@ public sealed class Inspector : Window {
         var tools=new StackPanel{Orientation=Orientation.Horizontal};
         var pan=new System.Windows.Controls.Primitives.ToggleButton{Content="Pan (drag)",Margin=jump.Margin,Padding=jump.Padding,ToolTip="Grab anywhere on the graph. Turn off to inspect cards."};
         var layer=new Grid();layer.Children.Add(scroll);
-        var handle=new System.Windows.Controls.Primitives.Thumb{Opacity=0,Cursor=System.Windows.Input.Cursors.Hand,Visibility=Visibility.Collapsed,Focusable=false};
-        layer.Children.Add(handle);
-        pan.Checked+=(_,_)=>handle.Visibility=Visibility.Visible;
-        pan.Unchecked+=(_,_)=>handle.Visibility=Visibility.Collapsed;
-        handle.DragStarted+=(_,_)=>scroll.BeginPan(new Point());
-        handle.DragDelta+=(_,e)=>scroll.PanTo(new Point(e.HorizontalChange,e.VerticalChange));
-        handle.DragCompleted+=(_,_)=>scroll.EndPan();
-        handle.MouseWheel+=(_,e)=>{scroll.ScrollToVerticalOffset(scroll.VerticalOffset-e.Delta);e.Handled=true;};
+        pan.Checked+=(_,_)=>scroll.PanOnly=true;
+        pan.Unchecked+=(_,_)=>scroll.PanOnly=false;
         var zoom=new ComboBox{ItemsSource=new[]{"100%","75%","50%","Fit graph"},SelectedIndex=0,Margin=jump.Margin,ToolTip="Graph zoom"};
         void Scale(){
             double factor=zoom.SelectedIndex switch{1=>0.75,2=>0.5,3=>Math.Min(1,Math.Min(scroll.ViewportWidth/Math.Max(1,surface.ActualWidth),scroll.ViewportHeight/Math.Max(1,surface.ActualHeight))),_=>1};

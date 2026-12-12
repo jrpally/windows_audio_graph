@@ -3,6 +3,9 @@ using System.Windows.Controls;
 
 namespace AudioInspector;
 internal static class PipelineEvidenceTests {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr keys,IntPtr coordinates);
+
     public static void Run(){
         for(int i=5;i<=12;i++){
             if(EndpointEffects.BaseSlot(i)!=i || EndpointEffects.BaseSlot(i+8)!=i)throw new Exception("Incorrect composite mode key");
@@ -78,17 +81,34 @@ internal static class PipelineEvidenceTests {
         var tools=(StackPanel)host.Children[0];
         var layer=(Grid)host.Children[1];
         var pan=tools.Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
-        var handle=layer.Children.OfType<System.Windows.Controls.Primitives.Thumb>().Single();
         var scroll=layer.Children.OfType<GraphViewport>().Single();
-        pan.IsChecked=true;
-        if(handle.Visibility!=Visibility.Visible)throw new Exception("Pan surface is inactive");
-        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0,0));
-        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(-60,-250));
-        host.UpdateLayout();
-        if(Math.Abs(scroll.VerticalOffset-250)>1 || Math.Abs(scroll.HorizontalOffset-60)>1)throw new Exception("Thumb gesture failed to move the viewport");
-        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(-60,-250,false));
-        pan.IsChecked=false;
-        if(handle.Visibility!=Visibility.Collapsed)throw new Exception("Pan surface blocks card inspection");
+        var window=new Window{Content=host,SizeToContent=SizeToContent.WidthAndHeight,ShowActivated=false,ShowInTaskbar=false};
+        try{
+            window.Show();
+            window.UpdateLayout();
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            foreach(bool grab in new[]{false,true}){
+                pan.IsChecked=grab;
+                scroll.ScrollToTop();
+                host.UpdateLayout();
+                var screen=scroll.PointToScreen(new Point(120,320));
+                var root=(System.Windows.Interop.HwndSource)PresentationSource.FromVisual(scroll);
+                var client=root.CompositionTarget.TransformToDevice.Transform(((System.Windows.Media.Visual)root.RootVisual).PointFromScreen(screen));
+                static IntPtr Pack(Point p)=>(IntPtr)(((int)p.Y<<16)|((int)p.X&65535));
+                SendMessage(hwnd,0x20A,(IntPtr)(-120<<16),Pack(screen));
+                host.UpdateLayout();
+                if(SystemParameters.WheelScrollLines!=0 && scroll.VerticalOffset<=0)throw new Exception("Window wheel input did not scroll");
+                double start=scroll.VerticalOffset;
+                SendMessage(hwnd,0x201,(IntPtr)1,Pack(client));
+                client.Y-=100;
+                SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
+                client.Y-=80;
+                SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
+                SendMessage(hwnd,0x202,IntPtr.Zero,Pack(client));
+                host.UpdateLayout();
+                if(Math.Abs(scroll.VerticalOffset-start-180*root.CompositionTarget.TransformFromDevice.M22)>1.5)throw new Exception("Window mouse drag did not scroll in grab mode "+grab);
+            }
+        }finally{window.Close();}
         var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");
         snapshot.Effects["effect"]=assignment;
         snapshot.Add(new("effect","APO",assignment.Name,assignment.Runtime,"Fixture","Technical evidence"));

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 
 namespace AudioInspector;
@@ -11,7 +12,21 @@ internal sealed class GraphViewport : ScrollViewer {
     Vector initialOffset;
     bool panning;
 
+    HwndSource? source;
+    bool nativePress;
+    internal bool PanOnly { get; set; }
+
     public GraphViewport(Canvas graph){
+        Loaded+=(_,_)=>{
+            source=PresentationSource.FromVisual(this) as HwndSource;
+            source?.AddHook(WindowInput);
+        };
+        Unloaded+=(_,_)=>{
+            source?.RemoveHook(WindowInput);
+            source=null;
+            nativePress=false;
+            EndPan();
+        };
         Content=graph;
         Background=Brushes.Black;
         CanContentScroll=false;
@@ -20,15 +35,63 @@ internal sealed class GraphViewport : ScrollViewer {
         ToolTip="Scroll to explore the pipeline, or drag to pan. Click a card for details.";
     }
 
+    // Use message coordinates relative to the stationary viewport. Child controls
+    // and inventory refreshes can replace the element under the pointer mid-drag.
+    IntPtr WindowInput(IntPtr hwnd,int message,IntPtr keys,IntPtr coordinates,ref bool handled){
+        const int Move=0x200, Down=0x201, Up=0x202, Wheel=0x20A, CaptureChanged=0x215;
+        if(message==CaptureChanged){
+            nativePress=false;
+            EndPan();
+            return IntPtr.Zero;
+        }
+        if(!IsVisible || source?.RootVisual is not Visual root ||
+            message is not (Move or Down or Up or Wheel))return IntPtr.Zero;
+        long parts=coordinates.ToInt64();
+        var point=new Point((short)parts,(short)(parts>>16));
+        if(message!=Wheel){
+            point=source.CompositionTarget.TransformFromDevice.Transform(point);
+            point=root.TransformToVisual(this).Transform(point);
+        }else point=PointFromScreen(point);
+        if(!nativePress){
+            if(message is Move or Up || !new Rect(RenderSize).Contains(point)
+                || IsScrollbar(InputHitTest(point) as DependencyObject))return IntPtr.Zero;
+        }
+        switch(message){
+            case Wheel:
+                ScrollWheel((short)(keys.ToInt64()>>16),(keys.ToInt64()&4)!=0);
+                handled=true;
+                break;
+            case Down:
+                BeginPan(point);
+                nativePress=true;
+                Mouse.Capture(this,CaptureMode.SubTree);
+                break;
+            case Move when nativePress && (keys.ToInt64()&1)!=0:
+                if(PanTo(point)){
+
+                    handled=true;
+                }
+                break;
+            case Up:
+                handled=panning || PanOnly;
+                nativePress=false;
+                EndPan();
+                break;
+        }
+        return IntPtr.Zero;
+    }
     protected override void OnPreviewMouseWheel(MouseWheelEventArgs e){
         // Handle the wheel before nested effect lists and meters consume it.
-        bool horizontal=Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        ScrollWheel(e.Delta,Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        e.Handled=true;
+    }
+
+    void ScrollWheel(int ticks,bool horizontal){
         int lines=SystemParameters.WheelScrollLines;
         double step=lines<0?(horizontal?ViewportWidth:ViewportHeight):lines*16d;
-        double delta=e.Delta/120d*step;
+        double delta=ticks/120d*step;
         if(horizontal)ScrollToHorizontalOffset(HorizontalOffset-delta);
         else ScrollToVerticalOffset(VerticalOffset-delta);
-        e.Handled=true;
     }
 
     static bool IsScrollbar(DependencyObject? element){
@@ -41,6 +104,7 @@ internal sealed class GraphViewport : ScrollViewer {
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e){
         base.OnPreviewMouseDown(e);
+        if(nativePress){e.Handled=true;return;}
         if(e.ChangedButton!=MouseButton.Left || IsScrollbar(e.OriginalSource as DependencyObject))return;
         // Reserve the gesture before a nested ScrollViewer can capture the press.
         // SubTree capture still delivers an ordinary release to the clicked card.
@@ -51,6 +115,7 @@ internal sealed class GraphViewport : ScrollViewer {
 
     protected override void OnPreviewMouseMove(MouseEventArgs e){
         base.OnPreviewMouseMove(e);
+        if(nativePress)return;
         if(e.LeftButton!=MouseButtonState.Pressed){EndPan();return;}
         if(PanTo(e.GetPosition(this)))e.Handled=true;
     }
