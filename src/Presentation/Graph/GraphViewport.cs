@@ -39,46 +39,59 @@ internal sealed class GraphViewport : ScrollViewer {
         return false;
     }
 
-    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e){
-        base.OnPreviewMouseLeftButtonDown(e);
-        if(IsScrollbar(e.OriginalSource as DependencyObject))return;
-        anchor=e.GetPosition(this);
-        initialOffset=new Vector(HorizontalOffset,VerticalOffset);
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e){
+        base.OnPreviewMouseDown(e);
+        if(e.ChangedButton!=MouseButton.Left || IsScrollbar(e.OriginalSource as DependencyObject))return;
+        // Reserve the gesture before a nested ScrollViewer can capture the press.
+        // SubTree capture still delivers an ordinary release to the clicked card.
+        Mouse.Capture(this,CaptureMode.SubTree);
+        BeginPan(e.GetPosition(this));
+        e.Handled=true;
     }
 
     protected override void OnPreviewMouseMove(MouseEventArgs e){
         base.OnPreviewMouseMove(e);
         if(e.LeftButton!=MouseButtonState.Pressed){EndPan();return;}
-        if(anchor is not Point origin)return;
-        var movement=e.GetPosition(this)-origin;
+        if(PanTo(e.GetPosition(this)))e.Handled=true;
+    }
+
+    internal void BeginPan(Point position){
+        anchor=position;
+        initialOffset=new Vector(HorizontalOffset,VerticalOffset);
+    }
+
+    internal bool PanTo(Point position){
+        if(anchor is not Point origin)return false;
+        var movement=position-origin;
         if(!panning){
             if(Math.Abs(movement.X)<SystemParameters.MinimumHorizontalDragDistance &&
-                Math.Abs(movement.Y)<SystemParameters.MinimumVerticalDragDistance)return;
-            if(!CaptureMouse()){EndPan();return;}
+                Math.Abs(movement.Y)<SystemParameters.MinimumVerticalDragDistance)return false;
             panning=true;
             Cursor=Cursors.ScrollAll;
         }
         ScrollToHorizontalOffset(initialOffset.X-movement.X);
         ScrollToVerticalOffset(initialOffset.Y-movement.Y);
-        e.Handled=true;
+        return true;
     }
 
-    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e){
-        base.OnPreviewMouseLeftButtonUp(e);
+    protected override void OnPreviewMouseUp(MouseButtonEventArgs e){
+        base.OnPreviewMouseUp(e);
+        if(e.ChangedButton!=MouseButton.Left)return;
         if(panning)e.Handled=true;
         EndPan();
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e){
         base.OnLostMouseCapture(e);
-        if(!IsMouseCaptured){panning=false;anchor=null;Cursor=null;}
+        if(ReferenceEquals(e.OriginalSource,this) && !IsMouseCaptured){panning=false;anchor=null;Cursor=null;}
     }
 
-    void EndPan(){
+    internal void EndPan(){
         anchor=null;
-        if(!panning)return;
         panning=false;
         Cursor=null;
         if(IsMouseCaptured)ReleaseMouseCapture();
     }
 }
+
+

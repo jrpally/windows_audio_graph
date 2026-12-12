@@ -62,12 +62,22 @@ internal static class PipelineEvidenceTests {
             }
             if(viewport.VerticalOffset+viewport.ViewportHeight<=1040)throw new Exception("Wheel could not reach kernel row");
         }
+        viewport.ScrollToTop();
+        viewport.UpdateLayout();
+        viewport.BeginPan(new Point(120,400));
+        if(viewport.PanTo(new Point(120,400)))throw new Exception("Click was interpreted as a drag");
+        if(!viewport.PanTo(new Point(120,100)))throw new Exception("Upward drag was ignored");
+        viewport.UpdateLayout();
+        if(Math.Abs(viewport.VerticalOffset-300)>1)throw new Exception("Dragging failed to scroll by the pointer distance");
+        viewport.EndPan();
+        if(viewport.PanTo(new Point(120,50)))throw new Exception("Graph continued dragging after release");
         var sessionPanel=new ChannelPanel(true);
         sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
         if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
 
 
 
