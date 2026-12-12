@@ -1,5 +1,6 @@
+param([string]$ReleaseDirectory = "bin/Release/net10.0-windows")
 $ErrorActionPreference="Stop"
-$release=Join-Path $PSScriptRoot "bin\Release\net10.0-windows"
+$release=Join-Path $PSScriptRoot $ReleaseDirectory
 $output=Join-Path ([IO.Path]::GetTempPath()) ("wapi-"+[guid]::NewGuid()+".json")
 try {
     dotnet "$release\AudioInspector.dll" --snapshot $output

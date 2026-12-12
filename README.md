@@ -1,6 +1,6 @@
-# GraphAudio — Windows Audio Pipeline Inspector
+# GraphAudio - Windows Audio Pipeline Inspector
 
-GraphAudio is a read-only Windows desktop tool for answering “Which process is sending or receiving audio, on which device, and which channels currently carry signal?” It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in one graph.
+GraphAudio is a read-only Windows desktop tool for answering "Which process is sending or receiving audio, on which device, and which channels currently carry signal?" It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in one graph.
 
 ## Build and launch
 
@@ -51,3 +51,11 @@ Configured APO assignments and server paths provide installation evidence. Runti
 - [Audio sessions](https://learn.microsoft.com/windows/win32/coreaudio/audio-sessions)
 - [Channel masks](https://learn.microsoft.com/windows-hardware/drivers/audio/channel-mask)
 - [Audio Processing Object architecture](https://learn.microsoft.com/windows-hardware/drivers/audio/audio-processing-object-architecture)
+
+## Releases
+
+A Windows x64 release includes a ZIP and SHA-256 checksum. Install the .NET 10 Desktop Runtime (x64), extract the ZIP, and launch AudioInspector.exe alongside collector.exe.
+
+Maintainers can publish by pushing a new version tag (for example, `git tag v1.2.3` followed by `git push origin v1.2.3`). The release workflow builds the tagged source, runs the layout, flow and inventory checks, then creates a GitHub Release with generated notes. Use tags in the form vMAJOR.MINOR.PATCH.
+
+To build and test a package locally, run `.\Release.ps1 -Tag v1.2.3` in PowerShell 7. To publish manually, use a clean checkout of the already-pushed tag, authenticate GitHub CLI with release write access, and add `-Publish`. Use one publication method per tag.
