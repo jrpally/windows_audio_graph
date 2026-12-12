@@ -1,5 +1,5 @@
 name: Build and release Windows x64
-run-name: Windows x64 build ${{ github.run_number }} � ${{ github.ref_name }}
+run-name: Windows x64 build ${{ github.run_number }} · ${{ github.ref_name }}
 on:
   push:
     branches: [main]

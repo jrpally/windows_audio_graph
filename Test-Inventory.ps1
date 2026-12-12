@@ -16,3 +16,4 @@ try {
     }
     Write-Host "Snapshot verified:" $snapshot.Nodes.Count "nodes," $snapshot.Edges.Count "edges," $snapshot.Problems.Count "findings"
 } finally {if(Test-Path -LiteralPath $output){Remove-Item -LiteralPath $output}}
+
