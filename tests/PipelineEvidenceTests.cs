@@ -71,12 +71,38 @@ internal static class PipelineEvidenceTests {
         if(Math.Abs(viewport.VerticalOffset-300)>1)throw new Exception("Dragging failed to scroll by the pointer distance");
         viewport.EndPan();
         if(viewport.PanTo(new Point(120,50)))throw new Exception("Graph continued dragging after release");
+        var panCanvas=new Canvas{Width=1400,Height=1500};
+        var host=Inspector.GraphView(panCanvas,new PipelineDiagram(panCanvas));
+        host.Width=650;host.Height=500;
+        host.Measure(new Size(650,500));host.Arrange(new Rect(0,0,650,500));host.UpdateLayout();
+        var tools=(StackPanel)host.Children[0];
+        var layer=(Grid)host.Children[1];
+        var pan=tools.Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
+        var handle=layer.Children.OfType<System.Windows.Controls.Primitives.Thumb>().Single();
+        var scroll=layer.Children.OfType<GraphViewport>().Single();
+        pan.IsChecked=true;
+        if(handle.Visibility!=Visibility.Visible)throw new Exception("Pan surface is inactive");
+        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0,0));
+        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(-60,-250));
+        host.UpdateLayout();
+        if(Math.Abs(scroll.VerticalOffset-250)>1 || Math.Abs(scroll.HorizontalOffset-60)>1)throw new Exception("Thumb gesture failed to move the viewport");
+        handle.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(-60,-250,false));
+        pan.IsChecked=false;
+        if(handle.Visibility!=Visibility.Collapsed)throw new Exception("Pan surface blocks card inspection");
+        var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");
+        snapshot.Effects["effect"]=assignment;
+        snapshot.Add(new("effect","APO",assignment.Name,assignment.Runtime,"Fixture","Technical evidence"));
+        var report=InspectorReport.Create(snapshot,"effect","",new Dictionary<string,Signal>());
+        if(!report.Fields.Contains(new InspectorField("Audio path","Offload")) || !report.Checks.Any(f=>f.Label.Contains("Processing") && f.Value.Contains("Unknown")))
+            throw new Exception("Effect inspector lost the offload path or overstated processing");
         var sessionPanel=new ChannelPanel(true);
         sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
         if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
+
 
 
 

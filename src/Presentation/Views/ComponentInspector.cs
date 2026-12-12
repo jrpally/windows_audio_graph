@@ -1,0 +1,122 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Text;
+
+namespace AudioInspector;
+
+internal sealed record InspectorField(string Label,string Value);
+internal sealed record InspectorReport(string Name,string Kind,DateTime Observed,List<InspectorField> Fields,List<InspectorField> Checks,string Evidence){
+    public static InspectorReport Create(Snapshot? snapshot,string? id,string narrative,IReadOnlyDictionary<string,Signal> meters){
+        var fields=new List<InspectorField>();
+        var checks=new List<InspectorField>();
+        var node=id!=null?snapshot?.Nodes.GetValueOrDefault(id):null;
+        var lines=narrative.Split('\n',StringSplitOptions.RemoveEmptyEntries);
+        string name=node?.Name??lines.FirstOrDefault()??"Component";
+        string evidence=node?.Evidence??"";
+        var kind=node?.Kind??"Graph stage";
+        if(snapshot!=null && node!=null && snapshot.Effects.TryGetValue(node.Id,out var effect)){
+            fields.Add(new("Device",snapshot.Nodes.GetValueOrDefault(effect.Endpoint)?.Name??effect.Endpoint));
+            fields.Add(new("Host observation",effect.Runtime));
+            fields.Add(new("Effect stage",effect.Stage switch{"SFX"=>"SFX · Individual stream","MFX"=>"MFX · Processing mode","EFX"=>"EFX · Endpoint mix",_=>effect.Stage}));
+            fields.Add(new("Audio path",effect.PathType));
+            fields.Add(new("Assignment",effect.Form));
+            fields.Add(new("Supported modes",effect.Modes.Length==0?"Unknown · no list exposed":string.Join(", ",effect.Modes)));
+            fields.Add(new("Library",System.IO.Path.GetFileName(effect.Dll)??"Unknown · no registration"));
+            checks.Add(new("1. Endpoint assignment",$"Configured in slot {effect.Slot} on this endpoint."));
+            checks.Add(new("2. Host observation",effect.Runtime));
+            checks.Add(new("3. Processing","Unknown · no correlated APO initialization or processing event."));
+            if(effect.Dll!=null)try{
+                var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(effect.Dll);
+                fields.Add(new("File version",version.FileVersion??"Unknown"));
+                fields.Add(new("Publisher metadata",version.CompanyName??"Unknown"));
+            }catch(System.IO.IOException){fields.Add(new("File version","Unavailable · library cannot be read"));}catch(UnauthorizedAccessException){fields.Add(new("File version","Access denied"));}
+            checks.Add(new("Next check",effect.PathType=="Offload"?"Verify the test stream actually uses hardware offload. Compare the same content on the software path.":"Check the test stream’s mode against the supported modes and compare the same endpoint and content with a known-good run."));
+            evidence=$"DLL path\n{effect.Dll??"Unknown"}\n\nClass identifier\n{effect.Clsid}\n\nRegistry and module observations\n{node.Evidence}";
+        }else if(node!=null && snapshot!=null){
+            fields.Add(new("Component",node.Kind));fields.Add(new("State",node.State));
+            foreach(var edge in snapshot.Edges.Where(e=>e.From==node.Id||e.To==node.Id)){
+                var other=snapshot.Nodes.GetValueOrDefault(edge.From==node.Id?edge.To:edge.From);
+                if(other!=null)fields.Add(new(edge.Relation,other.Name));
+            }
+            if(meters.TryGetValue(node.Id,out var meter)){
+                fields.Add(new("Meter direction",meter.Direction));
+                fields.Add(new("Peak at selection",meter.Peak is double p?(p>0?$"{20*Math.Log10(p):F1} dBFS":"Silent sample"):"Unavailable"));
+                fields.Add(new("Meter channels",meter.Channels>0?meter.Channels.ToString():"Unknown"));
+                if(node.Kind=="Endpoint"){
+                    fields.Add(new("Device mix",ChannelPanel.Layout(meter.Channels,meter.Mask)));
+                    fields.Add(new("Sample rate",meter.Rate>0?$"{meter.Rate} Hz":"Unknown"));
+                    fields.Add(new("Spatial format",string.IsNullOrEmpty(meter.Spatial)?"Unknown":meter.Spatial));
+                }
+            }
+            checks.Add(new("Observation source",node.Source));
+            checks.Add(new("Next check",node.Kind=="Process"?"Select the associated session and compare its meter with the destination endpoint.":"Play a known channel-identification clip. Compare the session and endpoint meters, channel count, and route."));
+        }else{
+            foreach(var line in lines.Skip(1)){
+                int split=line.IndexOf(": ",StringComparison.Ordinal);
+                fields.Add(split>0&&split<40?new(line[..split],line[(split+2)..]):new(fields.Count==0?"Role":"Observation",line));
+            }
+            checks.Add(new("Scope","Schematic stages describe the expected path. Use the connected session, effect and endpoint observations to test that path."));
+        }
+        if(snapshot!=null && node!=null){
+            string? endpoint=snapshot.Effects.GetValueOrDefault(node.Id)?.Endpoint;
+            foreach(string issue in snapshot.Problems.Where(p=>p.Contains(node.Id,StringComparison.OrdinalIgnoreCase) || (endpoint!=null && p.Contains(endpoint,StringComparison.OrdinalIgnoreCase))).Distinct())
+                checks.Add(new("Inventory finding",issue));
+        }
+        return new(name,kind,snapshot?.FinishedUtc??DateTime.UtcNow,fields,checks,evidence);
+    }
+    public string CopyText()=>string.Join("\n",new[]{Name,Observed.ToString("u")}.Concat(Fields.Concat(Checks).Select(f=>f.Label+": "+f.Value)).Append(Evidence));
+}
+
+internal sealed class ComponentInspector : DockPanel {
+    readonly TextBlock title=new(){FontSize=22,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap};
+    readonly TextBlock time=new(){Foreground=Brushes.LightSteelBlue};
+    readonly TabControl tabs=new();
+    readonly TabItem overview=new(){Header="Overview"},checks=new(){Header="Diagnostic checks"},evidence=new(){Header="Evidence"},compare=new(){Header="Compare"};
+    InspectorReport? current,baseline;
+    public ComponentInspector(){
+        Background=Brushes.Black;Margin=new Thickness(12);
+        var head=new StackPanel{Margin=new Thickness(4,2,4,12)};head.Children.Add(title);head.Children.Add(time);SetDock(head,Dock.Top);Children.Add(head);
+        var actions=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,8,0,0)};
+        var pin=new Button{Content="Set comparison baseline",Padding=new Thickness(10,4,10,4)};
+        pin.Click+=(_,_)=>{baseline=current;RefreshCompare();tabs.SelectedItem=compare;};
+        var copy=new Button{Content="Copy report",Padding=pin.Padding,Margin=new Thickness(8,0,0,0)};
+        copy.Click+=(_,_)=>{if(current!=null)try{Clipboard.SetText(current.CopyText());}catch(System.Runtime.InteropServices.ExternalException){MessageBox.Show("The clipboard is busy. Try Copy report again.");}};
+        actions.Children.Add(pin);actions.Children.Add(copy);SetDock(actions,Dock.Bottom);Children.Add(actions);
+        foreach(var tab in new[]{overview,checks,evidence,compare})tabs.Items.Add(tab);
+        Children.Add(tabs);
+    }
+    static ScrollViewer Table(IEnumerable<InspectorField> items){
+        var grid=new Grid{Margin=new Thickness(12)};grid.ColumnDefinitions.Add(new(){Width=new GridLength(156)});grid.ColumnDefinitions.Add(new());
+        foreach(var field in items){
+            int row=grid.RowDefinitions.Count;grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
+            var label=new TextBlock{Text=field.Label,Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,6,12,8),FontWeight=FontWeights.SemiBold};
+            var value=new TextBox{Text=field.Value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Foreground=Brushes.White,BorderThickness=new Thickness(0),Margin=new Thickness(0,5,0,8)};
+            Grid.SetRow(label,row);Grid.SetRow(value,row);Grid.SetColumn(value,1);grid.Children.Add(label);grid.Children.Add(value);
+        }
+        return new(){Background=Brushes.Black,Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+    }
+    public void ShowReport(InspectorReport report){
+        current=report;title.Text=report.Name;time.Text=$"{report.Kind}    ·    Inventory {report.Observed:u}";
+        overview.Content=Table(report.Fields);checks.Content=Table(report.Checks);
+        evidence.Content=Table([new("Source evidence",report.Evidence.Length==0?"No independent evidence for this schematic component.":report.Evidence)]);
+        RefreshCompare();tabs.SelectedItem=overview;
+    }
+    void RefreshCompare(){
+        if(current==null)return;
+        if(baseline==null){compare.Content=Table([new("Baseline","Select a known-good component and choose Set comparison baseline. Then select the component to compare.")]);return;}
+        var rows=new List<InspectorField>{new("Baseline",baseline.Name+" · "+baseline.Observed.ToString("u")),new("Selection",current.Name)};
+        if(baseline.Kind!=current.Kind)rows.Add(new("Comparison","Select a component of the same kind for a field comparison."));
+        else{
+            var left=baseline.Fields.Concat(baseline.Checks).ToLookup(f=>f.Label,f=>f.Value);
+            var right=current.Fields.Concat(current.Checks).ToLookup(f=>f.Label,f=>f.Value);
+            foreach(string key in left.Select(g=>g.Key).Union(right.Select(g=>g.Key))){
+                var a=string.Join(", ",left[key].Order());var b=string.Join(", ",right[key].Order());
+                if(a!=b)rows.Add(new(key,$"Baseline: {(a.Length==0?"Absent":a)}\nSelected: {(b.Length==0?"Absent":b)}"));
+            }
+            if(rows.Count==2)rows.Add(new("Result","No differences in the displayed diagnostic fields."));
+        }
+        compare.Content=Table(rows);
+    }
+}
+

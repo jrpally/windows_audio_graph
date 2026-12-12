@@ -73,3 +73,7 @@ SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and comp
 
 
 
+
+### Tester workflow
+
+Select **Fit graph** to see the complete path, or enable **Pan (drag)** to grab anywhere on the diagram, including over meters. Turn Pan off to inspect a component. In the inspector, **Overview** shows the route, format or effect assignment, **Diagnostic checks** distinguishes configuration, host loading and processing evidence, and **Evidence** contains the copyable identifiers and paths. Use **Set comparison baseline** on a known-good component, select another component of the same kind and open **Compare** to see field differences. The comparison lasts for the current application session. **Copy report** copies the selected report for a bug filing.

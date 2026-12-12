@@ -22,12 +22,11 @@ public sealed class Inspector : Window {
     bool frozen, example, includeInactive;
     string? selection,explanation;
     Window? componentWindow;
-    readonly TextBox componentText=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.Black,Foreground=Brushes.White,Padding=new Thickness(16),FontSize=15};
+    readonly ComponentInspector componentText=new();
     void OpenComponent(){
-        componentText.Text=details.Text;
-        componentText.ScrollToHome();
+        componentText.ShowReport(InspectorReport.Create(current,selection,details.Text,signals));
         if(componentWindow==null){
-            componentWindow=new Window{Title="Component details",Owner=this,Width=540,Height=420,MinWidth=320,MinHeight=220,Content=componentText,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+            componentWindow=new Window{Title="Component details",Owner=this,Width=740,Height=540,MinWidth=480,MinHeight=340,Content=componentText,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
             componentWindow.Closed+=(_,_)=>{componentWindow!.Content=null;componentWindow=null;};
             componentWindow.Show();
         }else componentWindow.Activate();
@@ -60,14 +59,6 @@ public sealed class Inspector : Window {
         live.Sampled+=frame=>{signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);UpdateProblems();};
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
-        static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
-            var host=new DockPanel{Background=Brushes.Black};
-            var scroll=new GraphViewport(surface);
-            var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
-            jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
-            DockPanel.SetDock(jump,Dock.Top);host.Children.Add(jump);host.Children.Add(scroll);
-            return host;
-        }
         var playback=new DockPanel{Background=Brushes.Black};
         var vendorBox=new StackPanel();
         vendorBox.Children.Add(new TextBlock{Text="Vendor components",Foreground=Brushes.White,Margin=new Thickness(6),FontWeight=FontWeights.Bold});
@@ -106,6 +97,33 @@ public sealed class Inspector : Window {
                 try{await Task.Delay(3000,stop.Token);}catch(OperationCanceledException){break;}
             }
         };
+    }
+    internal static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
+        var host=new DockPanel{Background=Brushes.Black};
+        var scroll=new GraphViewport(surface);
+        var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
+        jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
+        var tools=new StackPanel{Orientation=Orientation.Horizontal};
+        var pan=new System.Windows.Controls.Primitives.ToggleButton{Content="Pan (drag)",Margin=jump.Margin,Padding=jump.Padding,ToolTip="Grab anywhere on the graph. Turn off to inspect cards."};
+        var layer=new Grid();layer.Children.Add(scroll);
+        var handle=new System.Windows.Controls.Primitives.Thumb{Opacity=0,Cursor=System.Windows.Input.Cursors.Hand,Visibility=Visibility.Collapsed,Focusable=false};
+        layer.Children.Add(handle);
+        pan.Checked+=(_,_)=>handle.Visibility=Visibility.Visible;
+        pan.Unchecked+=(_,_)=>handle.Visibility=Visibility.Collapsed;
+        handle.DragStarted+=(_,_)=>scroll.BeginPan(new Point());
+        handle.DragDelta+=(_,e)=>scroll.PanTo(new Point(e.HorizontalChange,e.VerticalChange));
+        handle.DragCompleted+=(_,_)=>scroll.EndPan();
+        handle.MouseWheel+=(_,e)=>{scroll.ScrollToVerticalOffset(scroll.VerticalOffset-e.Delta);e.Handled=true;};
+        var zoom=new ComboBox{ItemsSource=new[]{"100%","75%","50%","Fit graph"},SelectedIndex=0,Margin=jump.Margin,ToolTip="Graph zoom"};
+        void Scale(){
+            double factor=zoom.SelectedIndex switch{1=>0.75,2=>0.5,3=>Math.Min(1,Math.Min(scroll.ViewportWidth/Math.Max(1,surface.ActualWidth),scroll.ViewportHeight/Math.Max(1,surface.ActualHeight))),_=>1};
+            if(double.IsFinite(factor)&&factor>0)surface.LayoutTransform=new ScaleTransform(factor,factor);
+        }
+        zoom.SelectionChanged+=(_,_)=>Scale();
+        surface.SizeChanged+=(_,_)=>{if(zoom.SelectedIndex==3)Scale();};
+        scroll.SizeChanged+=(_,_)=>{if(zoom.SelectedIndex==3)Scale();};
+        tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
+        return host;
     }
     void Draw(Snapshot s){
 
@@ -150,6 +168,9 @@ public sealed class Inspector : Window {
         details.Text=$"{n.Name}\n{meaning}\nStatus: {n.State}\nConnected components: {string.Join(", ",related.DefaultIfEmpty("none observed"))}\nEvidence from {n.Source}\n{n.Evidence}";
     }
 }
+
+
+
 
 
 
