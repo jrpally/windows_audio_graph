@@ -51,7 +51,7 @@ public sealed class Inspector : Window {
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
         static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
             var host=new DockPanel{Background=Brushes.Black};
-            var scroll=new ScrollViewer{Content=surface,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            var scroll=new GraphViewport(surface);
             var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
             jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
             DockPanel.SetDock(jump,Dock.Top);host.Children.Add(jump);host.Children.Add(scroll);
@@ -132,6 +132,7 @@ public sealed class Inspector : Window {
         details.Text=$"{n.Name}\n{meaning}\nStatus: {n.State}\nConnected components: {string.Join(", ",related.DefaultIfEmpty("none observed"))}\nEvidence from {n.Source}\n{n.Evidence}";
     }
 }
+
 
 
 

@@ -38,11 +38,28 @@ internal static class PipelineEvidenceTests {
             if(!titles.Contains((capture?"Capture":"Render")+" device") || titles.Contains((capture?"Render":"Capture")+" device"))
                 throw new Exception("Capture and render inventories crossed");
         }
+        var viewport=new GraphViewport(canvas){Width=680,Height=480};
+        viewport.Measure(new Size(680,480));viewport.Arrange(new Rect(0,0,680,480));viewport.UpdateLayout();
+        graph.Live(snapshot,false,_=>{});
+        viewport.UpdateLayout();
+        var target=canvas.Children.OfType<Border>().First(b=>b.Child is ScrollViewer);
+        if(SystemParameters.WheelScrollLines!=0){
+            for(int i=0;i<80;i++){
+                var wheel=new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,-120){
+                    RoutedEvent=System.Windows.Input.Mouse.PreviewMouseWheelEvent};
+                target.RaiseEvent(wheel);
+                viewport.UpdateLayout();
+                if(!wheel.Handled)throw new Exception("Nested graph card consumed the wheel");
+                if(viewport.VerticalOffset+viewport.ViewportHeight>1040)break;
+            }
+            if(viewport.VerticalOffset+viewport.ViewportHeight<=1040)throw new Exception("Wheel could not reach kernel row");
+        }
         var sessionPanel=new ChannelPanel(true);
         sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
         if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
 
 
