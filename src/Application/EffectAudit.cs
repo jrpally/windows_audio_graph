@@ -68,6 +68,9 @@ internal static class EffectAudit {
 }
 
 internal record Change(DateTime TimeUtc,string Device,string Component,string Property,string Before,string After,string Details=""){
+    internal string? EndpointId {get;init;}
+    internal Assignment? Effect {get;init;}
+    internal string? PluginId {get;init;}
     public string Summary=>Property switch{
         "Effect assigned"=>$"{Component} was added to the device configuration.",
         "Assignment disappeared"=>$"{Component} is no longer listed for this device.",
@@ -105,7 +108,7 @@ internal static class AuditHistory {
                 string action=old==null?"Audio plugin registered":now==null?"Plugin registration no longer visible":"Plugin registration changed";
                 yield return new(current.FinishedUtc,"Windows audio",plugin.Name,action,old==null?"Unobserved":old.Name+" · "+old.Path,
                     now==null?"Unobserved":now.Name+" · "+now.Path,
-                    $"Registration makes an effect discoverable. Check device assignments to see where it is configured.\n\nClass ID: {plugin.ClassId}\nRegistry: {plugin.Source}");
+                    $"Registration makes an effect discoverable. Check device assignments to see where it is configured.\n\nClass ID: {plugin.ClassId}\nRegistry: {plugin.Source}"){PluginId=plugin.ClassId};
             }
         }
         if(previous.HostDlls is {} leftFiles && current.HostDlls is {} rightFiles){
@@ -133,7 +136,7 @@ internal static class AuditHistory {
             var assignment=effect??oldEffect;
             string label=assignment==null?node.Name:$"{assignment.Stage} · {assignment.PathType} · {node.Name}";
             Change Row(string field,string? a,string? b)=>new(current.FinishedUtc,device,label,field,a??"Unobserved",b??"Unobserved",
-                assignment==null?node.Evidence:$"Windows lists effects by processing stage. A loaded DLL alone cannot confirm processing.\n\n{assignment.Form} slot {assignment.Slot}\n{node.Evidence}");
+                assignment==null?node.Evidence:$"Windows lists effects by processing stage. A loaded DLL alone cannot confirm processing.\n\n{assignment.Form} slot {assignment.Slot}\n{node.Evidence}"){Effect=assignment,EndpointId=endpoint};
             if(node.Kind=="Endpoint"){
                 var leftSpecs=previous.Specifications.GetValueOrDefault(id)??new();
                 var rightSpecs=current.Specifications.GetValueOrDefault(id)??new();

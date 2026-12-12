@@ -28,6 +28,7 @@ internal sealed class AuditView : DockPanel {
     List<EffectRow> effectRows=[];
     List<RouteRow> routeRows=[];
     List<Change> differences=[];
+    internal event Action<Snapshot,Snapshot,Change[]>? Changed;
     public event Action<string>? Inspect;
     public event Action<VendorSample>? ReportSaved;
 
@@ -166,7 +167,9 @@ internal sealed class AuditView : DockPanel {
             }
         }
         if(latest!=null){
-            history.InsertRange(0,AuditHistory.Compare(latest,sample));
+            var changes=AuditHistory.Compare(latest,sample).ToArray();
+            history.InsertRange(0,changes);
+            Changed?.Invoke(latest,sample,changes);
             foreach(var finding in sample.Problems.Except(latest.Problems))
                 history.Insert(0,new(sample.FinishedUtc,"Audio inventory","Diagnostics","New finding","—",finding));
 

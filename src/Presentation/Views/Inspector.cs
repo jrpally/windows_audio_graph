@@ -42,6 +42,10 @@ public sealed class Inspector : Window {
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
         var sections=new SectionHistory();
         var audit=new AuditView();
+        audit.Changed+=(before,after,changes)=>{
+            layout.Alerts.Update(before,after,changes,"Render");
+            captureLayout.Alerts.Update(before,after,changes,"Capture");
+        };
         audit.ReportSaved+=sections.Saved;
         DateTime? sampledUtc=null;
         var graphText=new Button{Content="Export Graph (.txt)",Padding=freeze.Padding,ToolTip="Save the entire render and capture diagrams as readable text"};
@@ -176,7 +180,10 @@ public sealed class Inspector : Window {
         var reset=new Button{Content="Reset layout",Margin=jump.Margin,Padding=jump.Padding};
         reset.Click+=(_,_)=>diagram.Blocks.Reset();
         tools.Children.Add(reset);
-        tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
+        tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);
+        DockPanel.SetDock(diagram.Alerts.Panel,Dock.Top);
+        host.Children.Add(diagram.Alerts.Panel);
+        host.Children.Add(layer);
         return host;
     }
     void Draw(Snapshot s){

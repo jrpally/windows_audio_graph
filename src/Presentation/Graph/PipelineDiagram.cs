@@ -17,6 +17,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
     Action<IReadOnlyDictionary<string,Signal>>? resizeMeters;
     readonly Dictionary<string,int> meterRows=new();
     static int Rows(Signal? sample)=>sample==null?0:Math.Max(sample.Channels,sample.Peaks.Length);
+    internal GraphAlerts Alerts {get;}=new();
     internal BlockLayout Blocks {get;}=new(canvas);
     DiagramMap map=new();
     internal DiagramMap Diagram=>map;
@@ -127,6 +128,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
     }
     void Begin(double width,double height){
         resizeMeters=null;
+        Alerts.Begin();
         meterRows.Clear();
         Blocks.Begin();
         vendorPanels.Clear();map=new DiagramMap();
@@ -159,6 +161,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Inspectable(card,title,open);
         if(title.StartsWith("Kernel",StringComparison.Ordinal))kernelCards.Add((card,open));
         Place(card,x-w/2,y);
+        if(map.Endpoint is string device && inventoryIds.Contains(device))Alerts.Mark(card,device);
         Blocks.Attach(key??$"{map.Endpoint}|{title}|{sub}",card);
     }
     public void Reference(){
@@ -296,6 +299,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n"+
                     (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
                 map.Box(px,y,widthHint,stageHeight,stage,inactive?path+" · no stream, no instance":path,items.Select(p=>p.Key).ToArray());
+                Alerts.Mark(border,endpoint.Id,path,stage);
                 Place(border,px-widthHint/2,y);
                 Blocks.Attach($"{endpoint.Id}|{path}|{stage}|{laneId}",border);
             }
@@ -415,6 +419,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             }
             x+=width+24;
         }
+        Alerts.Show();
         if(endpoints.Length==0)Card(220,40,360,capture?"Capture":"Render","No matching endpoint observed");
         UpdateVendor(s.Vendor);
         Blocks.Complete(map);

@@ -113,3 +113,9 @@ Open **Event history** and read **What happened**. Double-click a row for the be
 The first sample sets the baseline. Subsequent samples compare 64-bit Windows audio effect registrations (including driver-local registrations), endpoint assignments, assigned DLL metadata and DLLs visible in audiodg.exe. A registration can appear before any device uses it. Supporting DLLs can appear without being audio plugins. Neither observation proves processing.
 
 The monitor skips global DLL comparisons when host inspection is incomplete. Changes between samples can be missed. Copying an arbitrary file or installing a plugin used only inside an application is outside this monitor. Reports may contain local paths and class identifiers.
+
+### Live graph changes
+
+After the first inventory, the render and capture graphs show **Recent changes** for 30 seconds of sampled time. Gold outlines mark affected devices and effect stages. Select a change and use **Show change** to scroll to the stage or its endpoint. Hover over the selection for evidence. Event history retains older observations.
+
+Unassigned plugin registrations appear in both graphs as system notices without an invented route. Navigation is unavailable when no matching card is visible. A highlighted stage indicates a configuration or observation change, including on idle lanes. It does not confirm that an effect processed sound.

@@ -80,7 +80,7 @@ internal static class PipelineEvidenceTests {
         host.Width=650;host.Height=500;
         host.Measure(new Size(650,500));host.Arrange(new Rect(0,0,650,500));host.UpdateLayout();
         var tools=(StackPanel)host.Children[0];
-        var layer=(Grid)host.Children[1];
+        var layer=host.Children.OfType<Grid>().Single();
         var pan=tools.Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
         var scroll=layer.Children.OfType<GraphViewport>().Single();
         var window=new Window{Content=host,SizeToContent=SizeToContent.WidthAndHeight,ShowActivated=false,ShowInTaskbar=false};
@@ -205,6 +205,28 @@ internal static class PipelineEvidenceTests {
             throw new Exception("Missing registration or DLL event");
         if(AuditHistory.Compare(populated,emptyCatalog).Count()!=2 || AuditHistory.Compare(populated,new Snapshot()).Any()
             || AuditHistory.Compare(populated,populated).Any())throw new Exception("Invalid removal or duplicate event");
+        var fixture=new Snapshot{FinishedUtc=DateTime.UtcNow};
+        fixture.Directions["Render"]="Render";
+        fixture.Add(snapshot.Nodes["Render"]);
+        fixture.Add(snapshot.Nodes["effect"]);
+        fixture.Effects["effect"]=assignment with{PathType="Software",Stage="EFX"};
+        var changes=AuditHistory.Compare(new Snapshot(),fixture).Where(c=>c.Effect!=null).ToArray();
+        var surface=new Canvas();
+        var reactive=new PipelineDiagram(surface);
+        reactive.Alerts.Update(new(),fixture,changes,"Capture");
+        reactive.Live(fixture,false,_=>{},true);
+        if(reactive.Alerts.Panel.IsVisible || reactive.Alerts.Panel.Visibility==Visibility.Visible)throw new Exception("Render alert leaked into capture");
+        reactive.Alerts.Update(new(),fixture,changes,"Render");
+        reactive.Live(fixture,false,_=>{});
+        int Highlights()=>surface.Children.OfType<Border>().Count(b=>b.BorderBrush==System.Windows.Media.Brushes.Gold);
+        if(Highlights()!=2 || reactive.Alerts.Panel.Visibility!=Visibility.Visible)throw new Exception("Expected effect and device highlights");
+        fixture.FinishedUtc=fixture.FinishedUtc.AddSeconds(31);
+        reactive.Alerts.Update(fixture,fixture,[],"Render");
+        reactive.Live(fixture,false,_=>{});
+        if(Highlights()!=0 || reactive.Alerts.Panel.Visibility!=Visibility.Collapsed)throw new Exception("Stale graph alert");
+        reactive.Alerts.Update(emptyCatalog,populated,additions,"Render");
+        reactive.Live(fixture,false,_=>{});
+        if(Highlights()!=0 || reactive.Alerts.Panel.Visibility!=Visibility.Visible)throw new Exception("Unassigned plugin must only show a notice");
         if(!AuditHistory.Compare(new Snapshot(),snapshot).Any(c=>c.Component.Contains("Sample APO")))throw new Exception("Added effect missing");
         using var trace=new AudioEvents();
         var audit=new AuditView();
