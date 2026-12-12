@@ -132,7 +132,7 @@ public sealed class Inspector : Window {
     }
     internal static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
         var host=new DockPanel{Background=Brushes.Black};
-        var scroll=new GraphViewport(surface);
+        var scroll=new GraphViewport(surface){Blocks=diagram.Blocks};
         var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
         jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
         var tools=new StackPanel{Orientation=Orientation.Horizontal};
@@ -163,20 +163,23 @@ public sealed class Inspector : Window {
         menu.Items.Add(fullGraph);
         export.Click+=(_,_)=>menu.IsOpen=true;
         tools.Children.Add(export);
+        var reset=new Button{Content="Reset layout",Margin=jump.Margin,Padding=jump.Padding};
+        reset.Click+=(_,_)=>diagram.Blocks.Reset();
+        tools.Children.Add(reset);
         tools.Children.Add(position);DockPanel.SetDock(tools,Dock.Top);host.Children.Add(tools);host.Children.Add(layer);
         return host;
     }
     void Draw(Snapshot s){
 
         streams.ItemsSource=audioEvents.StreamDetails();
-        captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();},true);
+        captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();},true,signals);
         captureLayout.SignalFrame(signals);
         if(example){
             layout.Reference();
             details.Text=explanation??"Reference example · Synthetic illustration. Switch off to inspect live observations.";
             return;
         }
-        layout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();});
+        layout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();},false,signals);
         layout.SignalFrame(signals);
         ShowDetails(s);
     }

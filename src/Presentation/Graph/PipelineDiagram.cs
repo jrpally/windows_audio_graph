@@ -14,6 +14,10 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             canvas.Height=Math.Max(canvas.Height,Canvas.GetTop(panel)+panel.DesiredSize.Height+16);
         }
     }
+    Action<IReadOnlyDictionary<string,Signal>>? resizeMeters;
+    readonly Dictionary<string,int> meterRows=new();
+    static int Rows(Signal? sample)=>sample==null?0:Math.Max(sample.Channels,sample.Peaks.Length);
+    internal BlockLayout Blocks {get;}=new(canvas);
     DiagramMap map=new();
     internal DiagramMap Diagram=>map;
     public object Export()=>map.Export(canvas.Width,canvas.Height);
@@ -72,6 +76,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         group.Add((pulse,inferred));
     }
     public void SignalFrame(IReadOnlyDictionary<string,Signal> frame){
+        if(resizeMeters!=null && meterRows.Any(pair=>frame.TryGetValue(pair.Key,out var sample) && Rows(sample)!=pair.Value))
+            resizeMeters(frame);
         var findings=new List<string>();
         foreach(var (id,check) in transitions){
             var facts=events?.Find(id["session:".Length..]);
@@ -114,6 +120,9 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         return brush;
     }
     void Begin(double width,double height){
+        resizeMeters=null;
+        meterRows.Clear();
+        Blocks.Begin();
         vendorPanels.Clear();map=new DiagramMap();
         Pause();kernelCards.Clear();transitions.Clear();channels.Clear();meters.Clear();routes.Clear();canvas.Children.Clear();canvas.Width=width;canvas.Height=height;
     }
@@ -131,7 +140,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Place(new Rectangle{Width=width-24,Height=height,RadiusX=14,RadiusY=14,Stroke=Ink("#96A2B2"),StrokeDashArray=new DoubleCollection{6,4},StrokeThickness=1.6},12,top);
         Place(new TextBlock{Text=title,Width=width,TextAlignment=TextAlignment.Center,Foreground=Brushes.White,FontSize=17,FontWeight=FontWeights.Bold},0,top+8);
     }
-    void Card(double x,double y,double w,string title,string sub,string color=Gray,Action? click=null,string? tooltip=null,params string[] inventoryIds){
+    void Card(double x,double y,double w,string title,string sub,string color=Gray,Action? click=null,string? tooltip=null,string? key=null,params string[] inventoryIds){
         map.Box(x,y,w,57,title,sub,inventoryIds);
         var inner=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)};
         foreach(var (label,size,weight) in new[]{(title,17d,FontWeights.SemiBold),(sub,14d,FontWeights.Normal)}){
@@ -144,6 +153,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Inspectable(card,title,open);
         if(title.StartsWith("Kernel",StringComparison.Ordinal))kernelCards.Add((card,open));
         Place(card,x-w/2,y);
+        Blocks.Attach(key??$"{map.Endpoint}|{title}|{sub}",card);
     }
     public void Reference(){
         context="Synthetic reference example";Begin(660,870);double mid=330;
@@ -179,12 +189,14 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Card(mid,684,350,"Audio hardware driver","");
         Card(mid,768,350,"Physical Audio Endpoint","",Green);
         Place(new TextBlock{Text="REFERENCE EXAMPLE    •    Synthetic data",Foreground=Brushes.Silver,Width=660,TextAlignment=TextAlignment.Center},0,843);
+        Blocks.Complete(map);
     }
 
-    public void Live(Snapshot s,bool all,Action<string> select,bool capture=false){
+    public void Live(Snapshot s,bool all,Action<string> select,bool capture=false,IReadOnlyDictionary<string,Signal>? samples=null){
         var endpoints=s.Nodes.Values.Where(n=>n.Kind=="Endpoint" && (all||n.State=="Active")
             && (s.Directions.GetValueOrDefault(n.Id)=="Capture")==capture).OrderBy(n=>n.Name).ToArray();
         Begin(720,1000);
+        resizeMeters=frame=>Live(s,all,select,capture,frame);
         double x=12;
         foreach(var endpoint in endpoints){
             map.Endpoint=endpoint.Id;
@@ -213,10 +225,20 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             int count=effects.GroupBy(a=>(a.Value.PathType,Stage:a.Value.Stage switch{"LFX"=>"SFX","GFX"=>"EFX",_=>a.Value.Stage})).Select(g=>g.Count()).DefaultIfEmpty().Max();
             int stageHeight=Math.Max(80,40+count*54);
             int growth=stageHeight-80;
+            int meterHeight=44;
+            foreach(var session in sessions){
+                var preview=new ChannelPanel(true){Facts=events?.Find(session.Id[8..]),Reason=events?.Status??"ETW disabled"};
+                var signal=samples?.GetValueOrDefault(session.Id);
+                meterRows[session.Id]=Rows(signal);
+                preview.Update(signal);
+                preview.Measure(new Size(310,double.PositiveInfinity));
+                meterHeight=Math.Max(meterHeight,(int)Math.Ceiling(preview.DesiredSize.Height)+6);
+            }
+            int sessionSpan=88+meterHeight;
             int Y(int row){
                 if(capture && row==1160)return 38;
                 int y=row+80+growth*((row>440?1:0)+(row>650?1:0)+(row>880?1:0));
-                if(!capture)return y;
+                if(!capture)return y+sessionSpan-348;
                 return 1580+3*growth-y-(row is 440 or 650 or 880?growth:0);
             }
             int engineTop=Math.Min(Y(440),Y(880))-38;
@@ -236,13 +258,14 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 Place(label,px-109,y+58);Place(bar,px-106,y+78);
                 var panel=new ChannelPanel(stream);
                 channels[node.Id]=panel;
-                var viewer=new ScrollViewer{Content=panel,Width=330,Height=stream?262:240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+                var viewer=new ScrollViewer{Content=panel,Width=330,Height=stream?meterHeight:240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
                 Action inspectMeter=()=>Explanation?.Invoke($"{node.Name} — signal meter\nDevice: {endpoint.Name}\n{(stream?"This meter measures the session.":"This meter measures the whole endpoint.")} A silent sample means Windows reported zero peak during this measurement. An unavailable reading means no measurement was returned.\n\nReading at selection\n{label.Text}\n{panel.Describe()}");
                 Inspectable(label,"Peak reading",inspectMeter);Inspectable(bar,"Peak meter",inspectMeter);
                 Inspectable(panel,"Channel and format details",inspectMeter);
                 Place(viewer,px-165,y+88);
+                Blocks.Attach("meter:"+node.Id,label,bar,viewer);
             }
-            void Stage(string stage,int y,double px,string path,double widthHint,bool inactive=false){
+            void Stage(string stage,int y,double px,string path,double widthHint,bool inactive=false,string? laneId=null){
                 widthHint=lane-18;
                 var items=effects.Where(p=>p.Value.PathType==path &&
                     (p.Value.Stage==stage || stage=="SFX"&&p.Value.Stage=="LFX" || stage=="EFX"&&p.Value.Stage=="GFX")).ToArray();
@@ -263,8 +286,9 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
                 map.Box(px,y,widthHint,stageHeight,stage,inactive?path+" · no stream, no instance":path,items.Select(p=>p.Key).ToArray());
                 Place(border,px-widthHint/2,y);
+                Blocks.Attach($"{endpoint.Id}|{path}|{stage}|{laneId}",border);
             }
-            var endY=Y(1160);var sessionY=capture?Y(440)+stageHeight+60:115;var procY=capture?sessionY+370:32;
+            var endY=Y(1160);var sessionY=capture?Y(440)+stageHeight+60:115;var procY=capture?sessionY+sessionSpan+22:32;
             void Connect(string meter,string from,string to,Point start,Point end,string path,bool observed=false,bool animate=true){
                 map.Link(start,end,path,observed?"Observed association":"Inferred topology",meter,animate,capture);
                 if(animate)Flow(meter,!observed,start,end);
@@ -317,9 +341,9 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     var owners=s.Edges.Where(e=>e.To==session.Id).Select(e=>s.Nodes[e.From].Name);
                     string app=string.Join(", ",owners.DefaultIfEmpty("Unknown owner"));
                     string stream=$"{app} · {session.Name}";
-                    var sessionPort=new Point(px,sessionY+(capture?348:0));
+                    var sessionPort=new Point(px,sessionY+(capture?sessionSpan:0));
                     Connect(session.Id,app,session.Name,new(px,procY+(capture?0:57)),sessionPort,"Session ownership",true,session.State=="Active");
-                    var entry=new Point(px,sessionY+(capture?0:348));
+                    var entry=new Point(px,sessionY+(capture?0:sessionSpan));
                     if(Offloaded(session)){
                         Connect(session.Id,stream,"Offload SFX",entry,offloadSfx,"Offload");
                         OffloadBranch(session.Id,true);
@@ -332,8 +356,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     var owner=s.Edges.FirstOrDefault(e=>e.To==session.Id);
                     string pid=owner?.From.StartsWith("pid:")==true?"PID "+owner.From[4..]:"Session owner";
                     string process=owner?.From.StartsWith("pid:")==true && app.EndsWith(" · "+owner.From[4..])?app.Split(" · ")[0]:app;
-                    Card(px,procY,lane-18,process,pid,Gray,()=>select(owner?.From??session.Id),inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
-                    Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id),inventoryIds:[session.Id]);
+                    Card(px,procY,lane-18,process,pid,Gray,()=>select(owner?.From??session.Id),key:"process:"+session.Id,inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
+                    Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id),key:"meter:"+session.Id,inventoryIds:[session.Id]);
                     map.Port(entry,new Point(px,sessionY));
                     map.Port(sessionPort,new Point(px,sessionY));
                     Meter(session,px,sessionY,true);
@@ -342,7 +366,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     Place(note,px-72,engineTop-10);
                     transitions[session.Id]=(endpoint.Id,note,effects.Any(p=>p.Value.Name.Contains("virtualiz",StringComparison.OrdinalIgnoreCase)));
                 }
-                if(i>=sessions.Length||!Offloaded(sessions[i]))Stage("SFX",Y(440),px,"Software",230,i>=sessions.Length || sessions[i].State!="Active");
+                if(i>=sessions.Length||!Offloaded(sessions[i]))Stage("SFX",Y(440),px,"Software",230,i>=sessions.Length || sessions[i].State!="Active",i<sessions.Length?sessions[i].Id:null);
             }
             foreach(var mode in modes){
                 double mx=ModeX(mode);
@@ -350,7 +374,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 Connect(endpoint.Id,"Mix per processing mode","MFX",StagePoint(mx,550,57),mfx,$"Software · {mode}",animate:software);
                 Connect(endpoint.Id,"MFX","Mix",mfx,mix,$"Software · {mode}",animate:software);
                 Card(mx,Y(550),lane-18,"Mix per processing mode",mode);
-                Stage("MFX",Y(650),mx,"Software",246);
+                Stage("MFX",Y(650),mx,"Software",246,laneId:mode);
             }
             Card(center,Y(765),250,"Mix","Shared path · inferred");
             Stage("EFX",Y(880),center,"Software",250);
@@ -362,18 +386,24 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 foreach(var (stage,y) in new[]{("SFX",440),("MFX",650),("EFX",880)})Stage(stage,Y(y),branch+(offload?lane:0),"Keyword",230);
             Card(center,Y(982),260,"Kernel streaming","Unknown · pins not observed");
             Card(center,Y(1060),260,"Driver / DSP","Unknown · binding not observed");
-            Card(center,endY,Math.Max(350,TextWidth(endpoint.Name)),endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),inventoryIds:[endpoint.Id]);
+            Card(center,endY,Math.Max(350,TextWidth(endpoint.Name)),endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),key:"meter:"+endpoint.Id,inventoryIds:[endpoint.Id]);
             Meter(endpoint,center,endY,false);
             canvas.Height=Math.Max(canvas.Height,capture?procY+90:endY+380);
             if(!capture){
-                if(!offload)Place(new TextBlock{Text="Offload: "+capability,Foreground=Brushes.LightSteelBlue},center-160,endY+334);
+                if(!offload){
+                    var note=new TextBlock{Text="Offload: "+capability,Foreground=Brushes.LightSteelBlue};
+                    Place(note,center-160,endY+334);
+                    Blocks.Attach("meter:"+endpoint.Id,note);
+                }
                 var vendor=new VendorPanel(endpoint.Id,width-16);
                 vendorPanels.Add(vendor);
                 Place(vendor,x,endY+365);
+                Blocks.Attach("vendor:"+endpoint.Id,vendor);
             }
             x+=width+24;
         }
         if(endpoints.Length==0)Card(220,40,360,capture?"Capture":"Render","No matching endpoint observed");
         UpdateVendor(s.Vendor);
+        Blocks.Complete(map);
     }
 }

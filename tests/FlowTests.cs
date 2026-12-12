@@ -55,9 +55,14 @@ internal static class FlowTests {
         s.Add(new("session:idle","Session","Inactive session","Inactive","Test","fixture"));
         s.Edges.Add(new("session:idle","device","Endpoint association"));
         diagram.Live(s,false,_=>{});
+        signals["session:test"]=Sample("Playback",0.5);
+        diagram.SignalFrame(signals);
+        double stereoTop=diagram.Diagram.Boxes.First(b=>b.Title=="SFX").Y;
+        if(stereoTop>375)throw new Exception("Excessive stereo spacing");
         signals["session:test"]=new("Playback",0.5,6,0,0,"Session","",[0.1,0.2,0.3,0.4,0.5,0.6]);
         signals["device"]=Sample("Playback",0.2);
         diagram.SignalFrame(signals);
+        if(diagram.Diagram.Boxes.First(b=>b.Title=="SFX").Y<stereoTop+65)throw new Exception("Surround meters did not expand");
         if(!surface.Children.OfType<TextBlock>().Any(t=>t.Text=="6 → 2 ch, stage unknown") ||
             diagram.Diagram.Boxes.Any(b=>b.Detail=="Offload") ||
             !diagram.Diagram.Boxes.Any(b=>b.Detail.Contains("no stream, no instance")) ||

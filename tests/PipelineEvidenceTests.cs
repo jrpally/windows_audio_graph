@@ -100,7 +100,7 @@ internal static class PipelineEvidenceTests {
                 pan.IsChecked=grab;
                 scroll.ScrollToTop();
                 host.UpdateLayout();
-                var card=panCanvas.Children.OfType<Border>().First(b=>b.Child is ScrollViewer && Canvas.GetTop(b)>300 && Canvas.GetTop(b)<950);
+                var card=panCanvas.Children.OfType<Border>().First(b=>b.Tag is string tag && tag.Contains("|Software|MFX|"));
                 scroll.ScrollToVerticalOffset(Canvas.GetTop(card)-230);
                 scroll.ScrollToHorizontalOffset(Canvas.GetLeft(card));
                 host.UpdateLayout();
@@ -113,11 +113,15 @@ internal static class PipelineEvidenceTests {
                 host.UpdateLayout();
                 if(SystemParameters.WheelScrollLines!=0 && scroll.VerticalOffset<=beforeWheel)throw new Exception("Window wheel input did not scroll");
                 double start=scroll.VerticalOffset;
+                client=root.CompositionTarget.TransformToDevice.Transform(((System.Windows.Media.Visual)root.RootVisual).PointFromScreen(card.PointToScreen(new Point(40,40))));
+                string key=(string)card.Tag;
+                var original=liveDiagram.Diagram.Connections().Select(e=>e.Start).ToArray();
                 SendMessage(hwnd,0x201,(IntPtr)1,Pack(client));
                 client.Y-=100;
                 SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
                 host.UpdateLayout();
-                if(scroll.VerticalOffset<=start)throw new Exception("Drag did not move while pressed");
+                if(grab && scroll.VerticalOffset<=start)throw new Exception("Drag did not move while pressed");
+                if(!grab && card.RenderTransform.Value.OffsetY>=0)throw new Exception("Card did not move");
                 liveDiagram.Live(snapshot,false,_=>{},capture);
                 liveDiagram.SignalFrame(new Dictionary<string,Signal>{
                     [capture?"Capture":"Render"]=new Signal(capture?"Capture":"Playback",0.2,2,3,48000,"Test","",[0.1,0.2])
@@ -129,6 +133,15 @@ internal static class PipelineEvidenceTests {
                 SendMessage(hwnd,0x200,(IntPtr)1,Pack(client));
                 SendMessage(hwnd,0x202,IntPtr.Zero,Pack(client));
                 host.UpdateLayout();
+                if(!grab){
+                    var moved=panCanvas.Children.OfType<Border>().Single(b=>Equals(b.Tag,key));
+                    if(Math.Abs(moved.RenderTransform.Value.OffsetY+180*root.CompositionTarget.TransformFromDevice.M22)>1.5 ||
+                        scroll.VerticalOffset!=start || original.SequenceEqual(liveDiagram.Diagram.Connections().Select(e=>e.Start)))
+                        throw new Exception($"Block or connector lost after live refresh {capture} offset {moved.RenderTransform.Value.OffsetY} scroll {start} -> {scroll.VerticalOffset}");
+                    liveDiagram.Blocks.Reset();
+                    if(moved.RenderTransform.Value.OffsetY!=0)throw new Exception("Layout reset failed");
+                    continue;
+                }
                 if(Math.Abs(scroll.VerticalOffset-start-180*root.CompositionTarget.TransformFromDevice.M22)>1.5)throw new Exception("Window mouse drag did not scroll in grab mode "+grab);
                 if(scroll.IsMouseCaptured)throw new Exception("Mouse still captured after drag");
                 SendMessage(hwnd,0x201,(IntPtr)1,Pack(client));
@@ -192,10 +205,3 @@ internal static class PipelineEvidenceTests {
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
-
-
-
-
-
-
-

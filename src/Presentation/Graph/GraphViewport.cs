@@ -11,6 +11,8 @@ internal sealed class GraphViewport : ScrollViewer {
     Point? anchor;
     Vector initialOffset;
     bool panning;
+    internal BlockLayout? Blocks {get;set;}
+    Action<Vector>? moveBlock;
 
     HwndSource? source;
     bool nativePress;
@@ -32,7 +34,7 @@ internal sealed class GraphViewport : ScrollViewer {
         CanContentScroll=false;
         VerticalScrollBarVisibility=ScrollBarVisibility.Visible;
         HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
-        ToolTip="Scroll to explore the pipeline, or drag to pan. Click a card for details.";
+        ToolTip="Drag a block to move it. Drag empty space to pan. Click a card for details.";
     }
 
     // Use message coordinates relative to the stationary viewport. Child controls
@@ -125,6 +127,7 @@ internal sealed class GraphViewport : ScrollViewer {
     internal void BeginPan(Point position){
         panning=false;
         anchor=position;
+        moveBlock=PanOnly?null:Blocks?.Grab(InputHitTest(position) as DependencyObject);
         initialOffset=new Vector(HorizontalOffset,VerticalOffset);
     }
 
@@ -136,6 +139,10 @@ internal sealed class GraphViewport : ScrollViewer {
                 Math.Abs(movement.Y)<SystemParameters.MinimumVerticalDragDistance)return false;
             panning=true;
             Cursor=Cursors.ScrollAll;
+        }
+        if(moveBlock!=null){
+            moveBlock(movement/((Canvas)Content).LayoutTransform.Value.M11);
+            return true;
         }
         if(ScrollableWidth>0)ScrollToHorizontalOffset(initialOffset.X-movement.X);
         ScrollToVerticalOffset(initialOffset.Y-movement.Y);
@@ -161,11 +168,10 @@ internal sealed class GraphViewport : ScrollViewer {
 
     internal void EndPan(){
         nativePress=false;
+        moveBlock=null;
         anchor=null;
         panning=false;
         Cursor=null;
         if(IsMouseCaptured)ReleaseMouseCapture();
     }
 }
-
-
