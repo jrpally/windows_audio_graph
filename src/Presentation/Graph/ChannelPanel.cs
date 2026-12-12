@@ -23,7 +23,16 @@ internal sealed class ChannelPanel : StackPanel {
     readonly bool streamPanel;
     public StreamFacts? Facts { get; set; }
     public string Reason { get; set; }="no correlated stream event";
-    public ChannelPanel(bool stream=false){streamPanel=stream;Width=204;Children.Add(format);Children.Add(spatial);Children.Add(channels);}
+    public ChannelPanel(bool stream=false){streamPanel=stream;Width=310;Children.Add(format);Children.Add(spatial);Children.Add(channels);}
+    internal static string[] SessionNames(int count,uint mask){
+        if(mask!=0)return Names(count,mask);
+        return count switch{
+            1=>["M"],2=>["FL","FR"],4=>["FL","FR","BL","BR"],
+            6=>["FL","FR","FC","LFE","BL","BR"],
+            8=>["FL","FR","FC","LFE","BL","BR","SL","SR"],
+            _=>Names(count,0)
+        };
+    }
     static string Known(string? value)=>string.IsNullOrEmpty(value)?"unknown":value;
     public string Describe()=>string.Join("\n",new[]{format.Text,spatial.Text}.Concat(rows.Select(row=>$"{row.label.ToolTip} · {row.label.Text}")).Where(text=>text.Length>0));
     public void Update(Signal? sample){
@@ -35,14 +44,17 @@ internal sealed class ChannelPanel : StackPanel {
             format.Text=facts is {Rate:>0,Channels:>0}
                 ? $"Stream: {Layout(facts.Channels,facts.Mask)} · {facts.Rate} Hz"
                 : "Stream: stream format unavailable";
-            spatial.Text=$"Meter channels: {(count>0?count.ToString():"unknown")}\nMode: {Known(facts?.Mode)} · {Known(facts?.Share)}\nCodec: {Known(facts?.Codec)} · Offload: {Known(facts?.Offload)}\n{Reason}";
             mask=facts?.Channels==count?facts.Mask:0;
+            if(mask==0 && count is 1 or 2 or 4 or 6 or 8)format.Text+=" (order assumed)";
+            spatial.Text=facts==null
+                ? Reason=="ETW disabled"?"Mode, codec, offload: need ETW (disabled)":"Mode, codec, offload: "+Reason
+                : $"Mode: {Known(facts.Mode)} · {Known(facts.Share)}\nCodec: {Known(facts.Codec)} · Offload: {Known(facts.Offload)}";
         }else{
             format.Text="Device: "+Layout(count,mask)+(sample?.Rate>0?$" · {sample.Rate} Hz":"")+" · "+(sample?.Source??"format unknown");
             spatial.Text=sample?.Direction=="Playback"?"Spatial: "+sample.Spatial:"";
         }
         var length=peaks.Length>0?peaks.Length:count;
-        var labels=Names(length,length==count?mask:0);
+        var labels=streamPanel?SessionNames(length,length==count?mask:0):Names(length,mask);
         if(rows.Count!=length){
             rows.Clear();channels.Children.Clear();
             foreach(var name in labels){
@@ -54,12 +66,9 @@ internal sealed class ChannelPanel : StackPanel {
         for(int i=0;i<rows.Count;i++){
             double? db=i<peaks.Length&&peaks[i]>0?20*Math.Log10(peaks[i]):null;
             var position=Array.IndexOf(Speakers,labels[i]);
-            rows[i].label.ToolTip=position>=0?Positions[position]:"Position unspecified";
+            rows[i].label.ToolTip=labels[i]=="M"?"Mono":position>=0?Positions[position]:"Position unspecified";
             rows[i].label.Text=labels[i]+"  "+(db.HasValue?$"{db:F1} dBFS":peaks.Length==0?"unmetered":"silent");
             rows[i].meter.Value=db.HasValue?Math.Clamp(60+db.Value,0,60):0;
         }
     }
 }
-
-
-

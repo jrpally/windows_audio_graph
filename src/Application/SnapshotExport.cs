@@ -29,10 +29,11 @@ internal static class SnapshotExport {
             var m=pair.Value;
             bool session=pair.Key.StartsWith("session:");
             var mask=session?trace?.Find(pair.Key[8..])?.Mask??0:m.Mask;
-            var names=ChannelPanel.Names(m.Peaks.Length,m.Peaks.Length==m.Channels?mask:0);
+            if(m.Peaks.Length!=m.Channels)mask=0;
+            var names=session?ChannelPanel.SessionNames(m.Peaks.Length,mask):ChannelPanel.Names(m.Peaks.Length,mask);
             return new{m.Direction,m.Source,Scope=session?"Session meter":"Device mix",m.Channels,
                 DeviceFormat=session?null:new{m.Rate,m.Mask,m.Spatial,Layout=ChannelPanel.Layout(m.Channels,m.Mask)},
-                Peak=Reading(m.Peak),ChannelPeaks=m.Peaks.Select((v,i)=>new{Channel=names[i],Peak=Reading(v)})};
+                OrderAssumed=session && mask==0 && m.Peaks.Length is 1 or 2 or 4 or 6 or 8,Peak=Reading(m.Peak),ChannelPeaks=m.Peaks.Select((v,i)=>new{Channel=names[i],Peak=Reading(v)})};
         }));
         root["StreamEvidence"]=JsonSerializer.SerializeToNode(new{
             Status=trace?.Status??"ETW unavailable in inventory-only snapshot",

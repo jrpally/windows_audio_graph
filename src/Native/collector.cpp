@@ -77,6 +77,15 @@ int collect(){
             if(ok(device->OpenPropertyStore(STGM_READ,&props),L"Endpoint property store",id.str()) &&
                ok(props->GetValue(PKEY_Device_FriendlyName,&value),L"Endpoint name",id.str()) && value.vt==VT_LPWSTR && value.pwszVal) name=value.pwszVal;
             PropVariantClear(&value);
+            if(flow==eRender){
+                ComPtr<IAudioClient2> client;
+                BOOL capable=FALSE;
+                HRESULT hr=device->Activate(__uuidof(IAudioClient2),CLSCTX_ALL,nullptr,(void**)client.GetAddressOf());
+                if(SUCCEEDED(hr))hr=client->IsOffloadCapable(AudioCategory_Media,&capable);
+                wchar_t error[32]{};
+                swprintf_s(error,L"unknown (0x%08X)",static_cast<unsigned>(hr));
+                row({L"offload",id.str(),FAILED(hr)?error:(capable?L"supported":L"not supported by this endpoint")});
+            }
             row({L"endpoint",id.str(),name,flow==eRender?L"Render":L"Capture",std::to_wstring(state)});
             if(state==DEVICE_STATE_ACTIVE) sessions(device.Get(),id.str());
         }
@@ -203,7 +212,3 @@ int main(int argc,char** argv){
     if(argc==2 && std::string(argv[1])=="--monitor")monitor();else result=collect();
     CoUninitialize();return result;
 }
-
-
-
-

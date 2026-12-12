@@ -26,6 +26,7 @@ internal sealed class AuditView : DockPanel {
     List<RouteRow> routeRows=[];
     List<Change> differences=[];
     public event Action<string>? Inspect;
+    public event Action<VendorSample>? ReportSaved;
 
     public AuditView(){
         Background=Brushes.Black;
@@ -172,9 +173,14 @@ internal sealed class AuditView : DockPanel {
     void Save(){
         if(latest==null)return;
         var report=new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Inventory=latest,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
+        var exported=latest.Vendor;
+        var json=JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true});
         var dialog=new SaveFileDialog{FileName=$"AudioQA-{DateTime.Now:yyyyMMdd-HHmmss}.json",Filter="JSON report|*.json"};
         if(dialog.ShowDialog(Window.GetWindow(this))!=true)return;
-        try{File.WriteAllText(dialog.FileName,JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));}
+        try{
+            SnapshotExport.Save(dialog.FileName,json);
+            ReportSaved?.Invoke(exported);
+        }
         catch(Exception e){MessageBox.Show(e.Message,"Report export failed");}
     }
 }

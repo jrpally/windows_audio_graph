@@ -16,7 +16,6 @@ public sealed class Inspector : Window {
     readonly AudioEvents audioEvents=new();
     readonly ListBox issues=new();
     readonly ListBox streams=new(){Background=Brushes.Black,Foreground=Brushes.LightSteelBlue};
-    readonly TextBlock vendors=new(){Foreground=Brushes.LightSteelBlue,Width=195,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(6)};
     Dictionary<string,Signal> signals=new();
     Snapshot? current;
     bool frozen, example, includeInactive;
@@ -38,53 +37,65 @@ public sealed class Inspector : Window {
         layout.Explanation+=Explain;captureLayout.Explanation+=Explain;
         Title=$"Windows Audio Pipeline Inspector | Live engine routes | {typeof(Inspector).Assembly.GetName().Version?.ToString(3)}";Width=1150;Height=740;
         var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
-        var bar=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
+        var bar=new WrapPanel();DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
+        var sections=new SectionHistory();
         var audit=new AuditView();
+        audit.ReportSaved+=sections.Saved;
         DateTime? sampledUtc=null;
         var graphText=new Button{Content="Export Graph (.txt)",Padding=freeze.Padding,ToolTip="Save the entire render and capture diagrams as readable text"};
         bar.Children.Add(graphText);
         graphText.Click+=(_,_)=>{
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
             try{
+                var exported=current.Vendor;
                 var report=GraphText.Create(current,layout,captureLayout,signals,audioEvents,sampledUtc,example,includeInactive);
                 var dialog=new SaveFileDialog{Filter="Plain text (*.txt)|*.txt",DefaultExt=".txt",FileName=$"AudioGraph-{DateTime.Now:yyyyMMdd-HHmmss}.txt"};
-                if(dialog.ShowDialog(this)==true)SnapshotExport.Save(dialog.FileName,report);
+                if(dialog.ShowDialog(this)==true){SnapshotExport.Save(dialog.FileName,report);sections.Saved(exported);}
             }catch(Exception e){MessageBox.Show(this,e.Message,"Graph export failed");}
         };
         var save=new Button{Content="Export AI JSON",ToolTip="Export both diagrams, inventory, meters, trace evidence and QA history",Padding=freeze.Padding};bar.Children.Add(save);
         save.Click+=(_,_)=>{
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
             try{
+                var exported=current.Vendor;
                 var json=SnapshotExport.Create(current,layout,captureLayout,signals,audioEvents,audit.Export(),example,includeInactive,sampledUtc,frozen);
                 var dialog=new SaveFileDialog{Filter="Audio diagnostics JSON|*.json",FileName=$"AudioGraph-AI-{DateTime.Now:yyyyMMdd-HHmmss}.json"};
-                if(dialog.ShowDialog(this)==true)SnapshotExport.Save(dialog.FileName,json);
+                if(dialog.ShowDialog(this)==true){SnapshotExport.Save(dialog.FileName,json);sections.Saved(exported);}
             }catch(Exception e){MessageBox.Show(this,e.Message,"JSON export failed");}
         };
         var preview=new CheckBox{Content="Reference example",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         preview.Checked+=(_,_)=>{example=true;Draw(current??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??new Snapshot());};bar.Children.Add(preview);
         var all=new CheckBox{Content="Include inactive endpoints",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         all.Checked+=(_,_)=>{includeInactive=true;Draw(current??new Snapshot());};all.Unchecked+=(_,_)=>{includeInactive=false;Draw(current??new Snapshot());};bar.Children.Add(all);
-        var trace=new CheckBox{Content="Audio ETW",Foreground=Brushes.White,Margin=new Thickness(8)};
-        trace.Checked+=(_,_)=>{audioEvents.Start();trace.ToolTip=audioEvents.Status;};
+        var trace=new CheckBox{Content="Enable ETW",ToolTip="Audio tracing requires elevation. Start before opening the stream.",Foreground=Brushes.White,Margin=new Thickness(8)};
+        trace.Checked+=(_,_)=>{audioEvents.Start();trace.ToolTip="Requires elevation. "+audioEvents.Status;};
         trace.Unchecked+=(_,_)=>audioEvents.Dispose();bar.Children.Add(trace);
         bar.Children.Add(status);DockPanel.SetDock(details,Dock.Bottom);root.Children.Add(details);
         var tabs=new TabControl();root.Children.Add(tabs);
         
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
         tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;};
-        live.Sampled+=frame=>{sampledUtc=DateTime.UtcNow;signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);UpdateProblems();};
+        bool sampling=false;
+        live.Sampled+=async frame=>{sampledUtc=DateTime.UtcNow;signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);
+            if(current is not { } target || sampling || frozen)return;
+            sampling=true;
+            try{
+                var sample=await Task.Run(()=>VendorEvidence.Refresh(target));
+                if(target!=current || frozen || stop.IsCancellationRequested)return;
+                sections.Update(sample);
+                target.Vendor=sample;
+                target.VendorComponents.RemoveAll(line=>!line.StartsWith("Service coverage"));
+                target.VendorComponents.AddRange(VendorEvidence.Lines(sample));
+                layout.UpdateVendor(sample);
+                UpdateProblems();
+            }catch(Exception error){status.Text="Vendor probe unavailable · "+error.Message;}
+            finally{sampling=false;}
+        };
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
-        var playback=new DockPanel{Background=Brushes.Black};
-        var vendorBox=new StackPanel();
-        vendorBox.Children.Add(new TextBlock{Text="Vendor components",Foreground=Brushes.White,Margin=new Thickness(6),FontWeight=FontWeights.Bold});
-        vendorBox.Children.Add(new System.Windows.Shapes.Line{X1=5,X2=185,Y1=3,Y2=3,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{4,4}});
-        vendorBox.Children.Add(vendors);
-        var sidebar=new ScrollViewer{Content=vendorBox,Width=210};
-        DockPanel.SetDock(sidebar,Dock.Right);playback.Children.Add(sidebar);playback.Children.Add(GraphView(graph,layout));
-        tabs.Items.Add(new TabItem{Header="Render graph",Content=playback});
+        tabs.Items.Add(new TabItem{Header="Render graph",Content=GraphView(graph,layout)});
         tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas,captureLayout)});
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
@@ -110,7 +121,7 @@ public sealed class Inspector : Window {
                     if(!frozen){
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
                         if(!frozen && !stop.IsCancellationRequested){
-                            current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
+                            sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }
                     }
@@ -160,7 +171,6 @@ public sealed class Inspector : Window {
         streams.ItemsSource=audioEvents.StreamDetails();
         captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();},true);
         captureLayout.SignalFrame(signals);
-        vendors.Text=string.Join("\n\n",s.VendorComponents.DefaultIfEmpty("No matching vendor components observed"));
         if(example){
             layout.Reference();
             details.Text=explanation??"Reference example · Synthetic illustration. Switch off to inspect live observations.";
@@ -173,7 +183,7 @@ public sealed class Inspector : Window {
     void UpdateProblems(){
         if(current==null)return;
         var baseIssues=audioEvents.Status.StartsWith("ETW unavailable")?current.Problems.Append(audioEvents.Status):current.Problems;
-        var findings=baseIssues.Concat(current.Diagnostics.Select(f=>$"{f.Severity} · {f.Rule} · {f.Device} · {f.Component} · {f.Evidence} · {f.NextCheck}")).Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
+        var findings=baseIssues.Concat(current.Vendor.Findings).Concat(current.Diagnostics.Select(f=>$"{f.Severity} · {f.Rule} · {f.Device} · {f.Component} · {f.Evidence} · {f.NextCheck}")).Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
         if(issues.ItemsSource is not string[] last || !last.SequenceEqual(findings))issues.ItemsSource=findings;
     }
     void ShowDetails(Snapshot s){
@@ -198,23 +208,3 @@ public sealed class Inspector : Window {
         details.Text=$"{n.Name}\n{meaning}\nStatus: {n.State}\nConnected components: {string.Join(", ",related.DefaultIfEmpty("none observed"))}\nEvidence from {n.Source}\n{n.Evidence}";
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

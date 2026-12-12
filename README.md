@@ -86,3 +86,9 @@ For an unattended inventory with one meter frame, run `AudioInspector.exe --diag
 
 GraphAudio/1.0 uses graph-local From/To IDs, with InventoryIds linking boxes to top-level Nodes and Effects. MeterId identifies the source of the reading, not an inline probe. ETW fields can be unavailable. Compare timestamps before attributing a reading to a route. Reference examples are marked synthetic. Reports contain local paths, application names and device identifiers.
 Use **Export Graph (.txt)** for a readable UTF-8 snapshot of both complete diagrams, including offscreen stages. Enable **Include inactive endpoints** to include disconnected devices. For unattended text export including inactive endpoints, run `AudioInspector.exe --graph-text AudioGraph.txt`.
+
+### Graph and radar diagnostics
+
+The render graph queries media offload capability through IAudioClient2. Only a positive result shows the offload lane. Inactive stream effects are dimmed. A channel conversion badge on the engine border means the conversion stage is unknown. Session channel labels marked “order assumed” come from the meter count.
+
+Under each render endpoint, radar checks show the DolbyDAXAPI service state, a SOUND-RADAR suffix match and an endpoint-specific REALTIME_HT match. Grey means incomplete access. The inspector reads section names in global and current-session directories only. Matches do not establish ownership. RADAR-001 requires a running service and a confirmed missing section within that scope. JSON includes Vendor.Sections, PreviousSections, LastExportSections, Changes and radar states. The last successful complete data export is the comparison baseline for this run.

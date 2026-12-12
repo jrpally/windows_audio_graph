@@ -31,7 +31,8 @@ internal static class GraphText {
                 else Line($"    Stream: {ChannelPanel.Layout(facts.Channels,facts.Mask)} | {facts.Rate} Hz | Mode {facts.Mode} | Sharing {facts.Share} | Codec {facts.Codec} | Offload {facts.Offload}");
             }else Line($"    Device mix: {ChannelPanel.Layout(signal.Channels,signal.Mask)} | {signal.Rate} Hz | Spatial {signal.Spatial}");
             uint mask=session?facts?.Mask??0:signal.Mask;
-            var names=ChannelPanel.Names(signal.Peaks.Length,signal.Peaks.Length==signal.Channels?mask:0);
+            if(session && mask==0 && signal.Peaks.Length is 1 or 2 or 4 or 6 or 8)Line("    Channel order assumed");
+            var names=session?ChannelPanel.SessionNames(signal.Peaks.Length,mask):ChannelPanel.Names(signal.Peaks.Length,mask);
             for(int i=0;i<names.Length;i++)Line($"      {names[i]}  {Level(signal.Peaks[i])}");
         }
         void Section(string heading,PipelineDiagram diagram,bool synthetic){
@@ -45,6 +46,8 @@ internal static class GraphText {
                     Line();
                     Line($"DEVICE  {snapshot.Nodes[group.Key].Name} | {snapshot.Nodes[group.Key].State}");
                     Line(group.Key);
+                    if(snapshot.Offload.TryGetValue(group.Key,out var capability))Line("Media offload: "+capability);
+                    if(snapshot.Vendor.Radar.TryGetValue(group.Key,out var radar))Line(radar.ToString());
                     Line("Windows audio engine (audiodg.exe) | host association unverified");
                 }
                 foreach(var box in group.OrderBy(b=>b.Y).ThenBy(b=>b.X)){
@@ -77,12 +80,12 @@ internal static class GraphText {
         Section("CAPTURE",capture,false);
         Line();
         Line("=== SYSTEM INVENTORY / FINDINGS ===");
-        foreach(var issue in snapshot.Problems)Line(issue);
+        foreach(var issue in snapshot.Problems.Concat(snapshot.Vendor.Findings))Line(issue);
         foreach(var finding in snapshot.Diagnostics)
             Line($"{finding.Severity} {finding.Rule} | {finding.Device} | {finding.Component} | {finding.Evidence} | {finding.NextCheck}");
         Line();
         Line("=== VENDOR EVIDENCE ===");
-        foreach(var item in snapshot.VendorComponents.Distinct())Line(item);
+        foreach(var item in VendorEvidence.Lines(snapshot.Vendor).Distinct())Line(item);
         return text.ToString();
     }
 }

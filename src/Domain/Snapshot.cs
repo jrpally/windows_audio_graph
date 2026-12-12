@@ -3,6 +3,8 @@ public record Node(string Id,string Kind,string Name,string State,string Source,
 public record Edge(string From,string To,string Relation);
 public record Assignment(string Endpoint,string Stage,string PathType,string Form,int Slot,string Clsid,string Name,string? Dll,string[] Modes,string Runtime);
 public sealed class Snapshot {
+    public Dictionary<string,string> Offload {get;}=new();
+    public VendorSample Vendor {get;set;}=new();
     public Dictionary<string,string> Directions {get;}=new();
     public Dictionary<string,Assignment> Effects {get;}=new();
     public List<string> VendorComponents {get;}=new();
@@ -16,5 +18,3 @@ public sealed class Snapshot {
     public List<string> Problems {get;} = new();
     public void Add(Node node) => Nodes[node.Id]=node;
 }
-
-

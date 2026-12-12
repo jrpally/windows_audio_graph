@@ -16,7 +16,7 @@ internal static class FlowTests {
         var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap((int)surface.Width,(int)surface.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
         bitmap.Render(surface);
         var link=surface.Children.OfType<Line>().Single(l=>l.Focusable && l.ToolTip?.ToString()=="EFX → Kernel streaming");
-        var hit=System.Windows.Media.VisualTreeHelper.HitTest(surface,new Point(link.X1+4,970));
+        var hit=System.Windows.Media.VisualTreeHelper.HitTest(surface,new Point(link.X1+4,link.Y2-40));
         if(hit?.VisualHit!=link)throw new Exception($"Connector blocked by {hit?.VisualHit}");
         string? details=null;
         diagram.Explanation+=value=>details=value;
@@ -51,8 +51,41 @@ internal static class FlowTests {
             signals.Clear();diagram.SignalFrame(signals);
             if(active.Any(p=>p.Visibility==Visibility.Visible))throw new InvalidOperationException("Stale animation");
         }
+        s.Offload["device"]="not supported by this endpoint";
+        s.Add(new("session:idle","Session","Inactive session","Inactive","Test","fixture"));
+        s.Edges.Add(new("session:idle","device","Endpoint association"));
+        diagram.Live(s,false,_=>{});
+        signals["session:test"]=new("Playback",0.5,6,0,0,"Session","",[0.1,0.2,0.3,0.4,0.5,0.6]);
+        signals["device"]=Sample("Playback",0.2);
+        diagram.SignalFrame(signals);
+        if(!surface.Children.OfType<TextBlock>().Any(t=>t.Text=="6 → 2 ch, stage unknown") ||
+            diagram.Diagram.Boxes.Any(b=>b.Detail=="Offload") ||
+            !diagram.Diagram.Boxes.Any(b=>b.Detail.Contains("no stream, no instance")) ||
+            surface.Children.OfType<VendorPanel>().Count()!=1)throw new Exception("Stereo graph regression");
+        if(string.Join(" ",ChannelPanel.SessionNames(6,0))!="FL FR FC LFE BL BR" ||
+            string.Join(" ",ChannelPanel.SessionNames(6,0x60f))!="FL FR FC LFE SL SR")throw new Exception("Channel order regression");
+        var sample=new VendorSample();
+        sample.Services.Add(new("DolbyDAXAPI","Running",123));
+        sample.Radar["device"]=sample.Check("device");
+        if(!sample.Findings.Any())throw new Exception("Missing radar sections not detected");
+        var history=new SectionHistory();
+        history.Update(sample);
+        history.Saved(sample);
+        sample.Errors.Add("Access denied");
+        if(sample.Check("device").Missing)throw new Exception("Unknown mistaken for missing");
+        sample.Errors.Clear();
+        sample.Sections.AddRange(["TEST-SOUND-RADAR","MAPPING-FILE-{device}_REALTIME_HT"]);
+        history.Update(sample);
+        if(sample.Check("device")!=new RadarState(true,true,true) || sample.Changes.Count!=2 ||
+            sample.AddedSinceExport?.Count()!=2)throw new Exception("Radar detection regression");
+        sample.Sections.Clear();
+        history.Update(sample);
+        if(sample.Changes.Count!=4 || sample.Changes[0].Action!="Disappeared")throw new Exception("Removal diff missing");
+        s.Offload["device"]="supported";
+        diagram.Live(s,false,_=>{});
+        if(!diagram.Diagram.Boxes.Any(b=>b.Detail=="Offload"))throw new Exception("Supported branch missing");
+        var json=SnapshotExport.Create(s,diagram,new PipelineDiagram(new Canvas{Width=1,Height=1}),signals);
+        if(!json.Contains("OrderAssumed") || !json.Contains("PreviousSections"))throw new Exception("Missing diagnostics metadata");
         return 0;
     }
 }
-
-

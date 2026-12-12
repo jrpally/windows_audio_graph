@@ -19,6 +19,7 @@ public static class Inventory {
             foreach(var line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
                 var f=line.TrimEnd('\r').Split('\t').Select(Uri.UnescapeDataString).ToArray();
                 if(f[0]=="error"){result.Problems.Add(string.Join(" · ",f.Skip(1))); continue;}
+                if(f[0]=="offload" && f.Length==3)result.Offload[f[1]]=f[2];
                 if(f[0]=="endpoint"){
                     string state=f[4] switch {"1"=>"Active","2"=>"Disabled","4"=>"Absent","8"=>"Unplugged",_=>"Unknown"};
                     result.Directions[f[1]]=f[3];
@@ -46,5 +47,3 @@ public static class Inventory {
         return result;
     }
 }
-
-
