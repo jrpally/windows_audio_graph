@@ -185,6 +185,10 @@ internal static class PipelineEvidenceTests {
         snapshot.Effects["effect"]=assignment;
         snapshot.Add(new("effect","APO",assignment.Name,assignment.Runtime,"Fixture","Technical evidence"));
         var report=InspectorReport.Create(snapshot,"effect","",new Dictionary<string,Signal>());
+        if(!report.Summary.Any(f=>f.Value.Contains("PID 42")) ||
+           !report.Summary.Any(f=>f.Label=="Processing" && f.Value.StartsWith("Unverified")) ||
+           !report.CopyText().Contains("Technical evidence") || !report.CopyText().Contains("{test}"))
+            throw new Exception("Evidence must explain host observations and preserve original identifiers");
         if(!report.Fields.First().Value.Contains("Stream effects"))throw new Exception("Missing APO explanation");
         if(!report.Fields.Contains(new InspectorField("Audio path","Offload")) || !report.Checks.Any(f=>f.Label.Contains("Processing") && f.Value.Contains("Unknown")))
             throw new Exception("Effect inspector lost the offload path or overstated processing");

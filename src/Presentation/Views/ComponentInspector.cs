@@ -6,14 +6,15 @@ using System.Text;
 namespace AudioInspector;
 
 internal sealed record InspectorField(string Label,string Value);
-internal sealed record InspectorReport(string Name,string Kind,DateTime Observed,List<InspectorField> Fields,List<InspectorField> Checks,string Evidence){
+internal sealed record InspectorReport(string Name,string Kind,DateTime Observed,List<InspectorField> Fields,List<InspectorField> Checks,List<InspectorField> Summary,List<InspectorField> Technical){
     public static InspectorReport Create(Snapshot? snapshot,string? id,string narrative,IReadOnlyDictionary<string,Signal> meters){
         var fields=new List<InspectorField>();
         var checks=new List<InspectorField>();
+        var summary=new List<InspectorField>();
+        var technical=new List<InspectorField>();
         var node=id!=null?snapshot?.Nodes.GetValueOrDefault(id):null;
         var lines=narrative.Split('\n',StringSplitOptions.RemoveEmptyEntries);
         string name=node?.Name??lines.FirstOrDefault()??"Component";
-        string evidence=node?.Evidence??"";
         var kind=node?.Kind??"Graph stage";
         if(node!=null){
             string purpose=node.Kind switch{
@@ -27,6 +28,32 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
             fields.Add(new("What it does",purpose));
         }
         if(snapshot!=null && node!=null && snapshot.Effects.TryGetValue(node.Id,out var effect)){
+            var device=snapshot.Nodes.GetValueOrDefault(effect.Endpoint)?.Name??"the selected device";
+            var stage=effect.Stage switch{
+                "SFX" or "LFX"=>"individual streams",
+                "MFX"=>"streams that share a processing mode",
+                "EFX" or "GFX"=>"the device signal",
+                _=>"audio at this stage"
+            };
+            summary.Add(new("Where it applies",$"Windows lists {effect.Name} for {device}. It can process {stage} on the {effect.PathType.ToLowerInvariant()} path."));
+            var file=System.IO.Path.GetFileName(effect.Dll)??"The plug-in library";
+            var host=System.Text.RegularExpressions.Regex.Match(effect.Runtime,@"PID (\d+)");
+            string process=host.Success?$" (PID {host.Groups[1].Value})":"";
+            string observation=effect.Runtime switch{
+                var result when result.StartsWith("Loaded")=>$"The Windows audio engine{process} had {file} loaded when sampled.",
+                var result when result.StartsWith("Configured")=>$"The inspector did not see {file} in the audio engine at this sample. The effect may be idle or ineligible for this stream.",
+                _=>"The inspector could not verify whether the library was loaded. "+effect.Runtime
+            };
+            summary.Add(new("What was observed",observation));
+            summary.Add(new("Processing","Unverified. Several plug-ins can share a library. Confirming this specific effect requires a processing event tied to the stream."));
+            summary.Add(new("Supported uses",effect.Modes.Length==0?"Windows supplied no mode list.":string.Join(", ",effect.Modes)+". These are configured modes. The current stream may use a different mode."));
+            if(snapshot.Libraries.TryGetValue(node.Id,out var inspected) && inspected.State!="Readable")
+                summary.Add(new("File check",inspected.State));
+            technical.Add(new("Registration",$"{effect.Stage} · {effect.Form} · slot {effect.Slot}"));
+            technical.Add(new("Class ID (CLSID)",effect.Clsid));
+            technical.Add(new("DLL path",effect.Dll??"Unavailable"));
+            technical.Add(new("Host observation",effect.Runtime));
+            technical.Add(new("Device ID",effect.Endpoint));
             fields[0]=new("What it does","An audio processing object (APO) is a plug-in that can change sound. "+PipelineDiagram.Meaning(effect.Stage));
             fields.Add(new("How to read this","Configured means Windows lists this plug-in. Loaded means its library was seen in an audio engine process. Both observations leave actual processing unverified."));
             fields.Add(new("Device",snapshot.Nodes.GetValueOrDefault(effect.Endpoint)?.Name??effect.Endpoint));
@@ -53,14 +80,21 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
                 fields.Add(new("Publisher metadata",version.CompanyName??"Unknown"));
             }catch(System.IO.IOException){fields.Add(new("File version","Unavailable · library cannot be read"));}catch(UnauthorizedAccessException){fields.Add(new("File version","Access denied"));}
             checks.Add(new("Next check",effect.PathType=="Offload"?"Verify the test stream actually uses hardware offload. Compare the same content on the software path.":"Check the test stream’s mode against the supported modes and compare the same endpoint and content with a known-good run."));
-            evidence=$"DLL path\n{effect.Dll??"Unknown"}\n\nClass identifier\n{effect.Clsid}\n\nRegistry and module observations\n{node.Evidence}";
         }else if(node!=null && snapshot!=null){
+            summary.Add(fields[0]);
+            summary.Add(new("Windows reported",$"{node.Name} · {node.State}"));
+            technical.Add(new("Component ID",node.Id));
             fields.Add(new("Component",node.Kind));fields.Add(new("State",node.State));
             foreach(var edge in snapshot.Edges.Where(e=>e.From==node.Id||e.To==node.Id)){
                 var other=snapshot.Nodes.GetValueOrDefault(edge.From==node.Id?edge.To:edge.From);
                 if(other!=null)fields.Add(new(edge.Relation,other.Name));
             }
             if(meters.TryGetValue(node.Id,out var meter)){
+                summary.Add(new("Signal",meter.Peak switch{
+                    null=>"No meter reading was available.",
+                    <=0=>"The meter showed silence at this instant. An active session can be silent.",
+                    _=>$"The {meter.Direction.ToLowerInvariant()} meter detected audio at {20*Math.Log10(meter.Peak.Value):F1} dBFS. Values closer to zero indicate a stronger peak."
+                }));
                 fields.Add(new("Meter direction",meter.Direction));
                 fields.Add(new("Peak at selection",meter.Peak is double p?(p>0?$"{20*Math.Log10(p):F1} dBFS":"Silent sample"):"Unavailable"));
                 fields.Add(new("Meter channels",meter.Channels>0?meter.Channels.ToString():"Unknown"));
@@ -85,9 +119,17 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
             foreach(string issue in snapshot.Problems.Where(p=>p.Contains(node.Id,StringComparison.OrdinalIgnoreCase) || (endpoint!=null && p.Contains(endpoint,StringComparison.OrdinalIgnoreCase))).Distinct())
                 checks.Add(new("Inventory finding",issue));
         }
-        return new(name,kind,snapshot?.FinishedUtc??DateTime.UtcNow,fields,checks,evidence);
+        if(node==null){
+            summary.AddRange(fields);
+            technical.Add(new("Graph details",narrative));
+        }else{
+            technical.Add(new("Source",node.Source));
+            technical.Add(new("Original evidence",node.Evidence));
+            summary.AddRange(checks.Where(c=>c.Label=="Next check"));
+        }
+        return new(name,kind,snapshot?.FinishedUtc??DateTime.UtcNow,fields,checks,summary,technical);
     }
-    public string CopyText()=>string.Join("\n",new[]{Name,Observed.ToString("u")}.Concat(Fields.Concat(Checks).Select(f=>f.Label+": "+f.Value)).Append(Evidence));
+    public string CopyText()=>string.Join("\n",new[]{Name,Observed.ToString("u")}.Concat(Fields.Concat(Checks).Select(f=>f.Label+": "+f.Value)).Append("Evidence").Concat(Summary.Select(f=>f.Label+": "+f.Value)).Append("Technical details").Concat(Technical.Select(f=>f.Label+": "+f.Value)));
 }
 
 internal sealed class ComponentInspector : DockPanel {
@@ -108,7 +150,7 @@ internal sealed class ComponentInspector : DockPanel {
         foreach(var tab in new[]{overview,checks,evidence,compare})tabs.Items.Add(tab);
         Children.Add(tabs);
     }
-    static ScrollViewer Table(IEnumerable<InspectorField> items){
+    static Grid Rows(IEnumerable<InspectorField> items){
         var grid=new Grid{Margin=new Thickness(12)};grid.ColumnDefinitions.Add(new(){Width=new GridLength(156)});grid.ColumnDefinitions.Add(new());
         foreach(var field in items){
             int row=grid.RowDefinitions.Count;grid.RowDefinitions.Add(new(){Height=GridLength.Auto});
@@ -116,12 +158,25 @@ internal sealed class ComponentInspector : DockPanel {
             var value=new TextBox{Text=field.Value,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Background=Brushes.Transparent,Foreground=Brushes.White,BorderThickness=new Thickness(0),Margin=new Thickness(0,5,0,8)};
             Grid.SetRow(label,row);Grid.SetRow(value,row);Grid.SetColumn(value,1);grid.Children.Add(label);grid.Children.Add(value);
         }
-        return new(){Background=Brushes.Black,Content=grid,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        return grid;
+    }
+    static ScrollViewer Table(IEnumerable<InspectorField> items)=>new(){
+        Background=Brushes.Black,Content=Rows(items),VerticalScrollBarVisibility=ScrollBarVisibility.Auto
+    };
+    static ScrollViewer EvidenceView(InspectorReport report){
+        var content=new StackPanel();
+        content.Children.Add(new TextBlock{Text="What the evidence tells you",FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White,Margin=new Thickness(12,12,12,0)});
+        content.Children.Add(Rows(report.Summary));
+        content.Children.Add(new Expander{
+            Header="Technical details and original observations",Foreground=Brushes.LightSteelBlue,
+            Margin=new Thickness(8,0,8,12),Content=Rows(report.Technical),IsExpanded=false
+        });
+        return new ScrollViewer{Content=content,Background=Brushes.Black,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     }
     public void ShowReport(InspectorReport report){
         current=report;title.Text=report.Name;time.Text=$"{report.Kind}    ·    Inventory {report.Observed:u}";
         overview.Content=Table(report.Fields);checks.Content=Table(report.Checks);
-        evidence.Content=Table([new("Source evidence",report.Evidence.Length==0?"No independent evidence for this schematic component.":report.Evidence)]);
+        evidence.Content=EvidenceView(report);
         RefreshCompare();tabs.SelectedItem=overview;
     }
     void RefreshCompare(){
