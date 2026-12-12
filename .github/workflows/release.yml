@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   build:
+    outputs:
+      first_release: ${{ steps.package.outputs.first_release }}
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
@@ -18,12 +20,16 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Build and test numbered package
+        id: package
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
           if ($env:GITHUB_REF_TYPE -ne 'tag') {
             $tag = git tag --merged HEAD --sort=-version:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
-            if (!$tag) { $tag = 'v0.1.0' }
+            if (!$tag) {
+              $tag = 'v0.1.0'
+              if ($env:GITHUB_REF -eq 'refs/heads/main') { 'first_release=true' >> $env:GITHUB_OUTPUT }
+            }
           }
           ./Release.ps1 -Tag $tag -BuildNumber $env:GITHUB_RUN_NUMBER
       - uses: actions/upload-artifact@v4
@@ -36,7 +42,7 @@ jobs:
           overwrite: true
   publish:
     needs: build
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || needs.build.outputs.first_release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -48,4 +54,9 @@ jobs:
       - name: Publish tested assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" package/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GraphAudio $GITHUB_REF_NAME"
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "branch" ]]; then
+            gh release create v0.1.0 package/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "GraphAudio v0.1.0"
+            exit
+          fi
+          gh release create "$GITHUB_REF_NAME" package/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "GraphAudio $GITHUB_REF_NAME"
