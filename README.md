@@ -19,7 +19,7 @@ The build produces a WPF application and its C++20 collector. Keep collector.exe
 - Green moving dashes indicate measured session activity. Blue moving dashes show an inferred route through the engine and driver stages driven by endpoint measurements. Freeze pauses the visualization.
 - Endpoint channel meters use the Windows speaker mask when available. FL and FR identify front left and right. BL and BR identify the rear pair. SL and SR identify the side pair. An unspecified mask produces numbered channels.
 - The mix format describes the endpoint. The active spatial format can identify Windows Sonic or Dolby Atmos. Audio ETW optionally listens to Microsoft-Windows-Audio for new stream events. Decoded values require a uniquely correlated session instance and stream identifier. Missing evidence leaves the source codec, rate, channel mask, mode and sharing state unknown. Session meters provide channel peaks and metered channel count.
-- Select a component for its observation source. The Problems tab includes collection failures, including access-denied HRESULTs. A reference example is available as a separately labeled synthetic illustration.
+- Click a card for its role, endpoint context and evidence. Use **Show Kernel Streaming** above either graph to scroll directly to the kernel boundary and inspect it. The Problems tab includes collection failures, including access-denied HRESULTs. A reference example is available as a separately labeled synthetic illustration.
 
 ## Snapshots and tests
 
@@ -68,5 +68,6 @@ Every push to main or a release tag starts a numbered Windows build. The Actions
 
 
 SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and composite lists 13–20. Composite entries use stage-mode keys 5–12; mode key 13 is software fallback. The inspector reads both MMDevices branches, HKCR registrations and matching audio processing driver-class registrations. Capture, offload and vendor components are drawn separately. Named-section discovery reads directory entries only and a matching section name does not establish ownership.
+
 
 

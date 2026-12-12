@@ -20,12 +20,14 @@ public sealed class Inspector : Window {
     Dictionary<string,Signal> signals=new();
     Snapshot? current;
     bool frozen, example, includeInactive;
-    string? selection;
+    string? selection,explanation;
     internal Inspector(IRouteSource source){
         layout=new PipelineDiagram(graph,audioEvents);
         captureLayout=new PipelineDiagram(captureCanvas,audioEvents);
+        void Explain(string message){selection=null;explanation=message;details.Text=message;}
+        layout.Explanation+=Explain;captureLayout.Explanation+=Explain;
         Title="Windows Audio Pipeline Inspector | Live engine routes";Width=1150;Height=740;
-        var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=55;
+        var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
         var bar=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
@@ -47,16 +49,23 @@ public sealed class Inspector : Window {
         live.Sampled+=frame=>{signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);UpdateProblems();};
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
-        static ScrollViewer GraphView(Canvas surface)=>new(){Background=Brushes.Black,Content=surface,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
+            var host=new DockPanel{Background=Brushes.Black};
+            var scroll=new ScrollViewer{Content=surface,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
+            jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
+            DockPanel.SetDock(jump,Dock.Top);host.Children.Add(jump);host.Children.Add(scroll);
+            return host;
+        }
         var playback=new DockPanel{Background=Brushes.Black};
         var vendorBox=new StackPanel();
         vendorBox.Children.Add(new TextBlock{Text="Vendor components",Foreground=Brushes.White,Margin=new Thickness(6),FontWeight=FontWeights.Bold});
         vendorBox.Children.Add(new System.Windows.Shapes.Line{X1=5,X2=185,Y1=3,Y2=3,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{4,4}});
         vendorBox.Children.Add(vendors);
         var sidebar=new ScrollViewer{Content=vendorBox,Width=210};
-        DockPanel.SetDock(sidebar,Dock.Right);playback.Children.Add(sidebar);playback.Children.Add(GraphView(graph));
+        DockPanel.SetDock(sidebar,Dock.Right);playback.Children.Add(sidebar);playback.Children.Add(GraphView(graph,layout));
         tabs.Items.Add(new TabItem{Header="Render graph",Content=playback});
-        tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas)});
+        tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas,captureLayout)});
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
         tabs.Items.Add(new TabItem{Header="Stream events",Content=streams});
@@ -90,15 +99,15 @@ public sealed class Inspector : Window {
     void Draw(Snapshot s){
 
         streams.ItemsSource=audioEvents.StreamDetails();
-        captureLayout.Live(s,includeInactive,id=>{selection=id;ShowDetails(s);},true);
+        captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);},true);
         captureLayout.SignalFrame(signals);
         vendors.Text=string.Join("\n\n",s.VendorComponents.DefaultIfEmpty("No matching vendor components observed"));
         if(example){
             layout.Reference();
-            details.Text="Reference example · Synthetic illustration. Switch off to inspect live observations.";
+            details.Text=explanation??"Reference example · Synthetic illustration. Switch off to inspect live observations.";
             return;
         }
-        layout.Live(s,includeInactive,id=>{selection=id;ShowDetails(s);});
+        layout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);});
         layout.SignalFrame(signals);
         ShowDetails(s);
     }
@@ -109,10 +118,21 @@ public sealed class Inspector : Window {
         if(issues.ItemsSource is not string[] last || !last.SequenceEqual(findings))issues.ItemsSource=findings;
     }
     void ShowDetails(Snapshot s){
-        details.Text=selection!=null && s.Nodes.TryGetValue(selection,out var n)?n.Name+"\n"+n.Source+" · "+n.State+"\n"+n.Evidence:
-            "Moving green dashes show session activity. Moving blue dashes trace the inferred engine and driver path. Each graph follows its own source-to-destination direction. Dotted gray lines show configuration.";
+        if(explanation!=null){details.Text=explanation;return;}
+        if(selection==null || !s.Nodes.TryGetValue(selection,out var n)){
+            details.Text="Select a graph box to inspect it. Use Show Kernel Streaming to jump to the driver boundary.";return;
+        }
+        var meaning=n.Kind switch{
+            "Process"=>"This application owns or participates in the audio session connected to it.",
+            "Session"=>"Windows groups related audio streams into a session. An active session can still have silent samples.",
+            "Endpoint"=>"Windows exposes this device as a playback destination or capture source. Its mix format describes the device side.",
+            "APO"=>"Windows has an audio effect configured here. A DLL observed in an audio host establishes module presence; processing requires separate evidence.",
+            _=>"This component was discovered during audio inventory."};
+        var related=s.Edges.Where(e=>e.From==n.Id||e.To==n.Id).Select(e=>s.Nodes.GetValueOrDefault(e.From==n.Id?e.To:e.From)?.Name).OfType<string>().Distinct();
+        details.Text=$"{n.Name}\n{meaning}\nStatus: {n.State}\nConnected components: {string.Join(", ",related.DefaultIfEmpty("none observed"))}\nEvidence from {n.Source}\n{n.Evidence}";
     }
 }
+
 
 
 

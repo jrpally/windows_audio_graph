@@ -17,6 +17,14 @@ internal static class PipelineEvidenceTests {
             graph.Live(snapshot,false,_=>{},capture);
             var titles=canvas.Children.OfType<Border>().Select(b=>(b.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text).ToArray();
             var boxes=canvas.Children.OfType<Border>().ToArray();
+            string? detail=null;
+            void Observe(string value)=>detail=value;
+            graph.Explanation+=Observe;
+            graph.ShowKernel(0);
+            graph.Explanation-=Observe;
+            if(detail==null || !detail.Contains("KS filters") || !detail.Contains((capture?"Capture":"Render")+" device"))
+                throw new Exception("Kernel navigation lost its endpoint explanation");
+            if(boxes.Any(b=>!b.Focusable))throw new Exception("Graph card cannot receive keyboard inspection");
             double StageTop(string prefix){
                 var stage=boxes.Single(b=>b.Child is ScrollViewer {Content:StackPanel stack}
                     && stack.Children[0] is TextBlock heading && heading.Text.StartsWith(prefix) && heading.Text.EndsWith("Software"));
@@ -36,4 +44,5 @@ internal static class PipelineEvidenceTests {
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
 

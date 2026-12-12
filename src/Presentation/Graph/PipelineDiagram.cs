@@ -12,6 +12,31 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
     readonly Dictionary<string,ChannelPanel> channels=new();
     readonly Dictionary<string,List<(Polyline pulse,bool inferred)>> routes=new();
     readonly Dictionary<string,int> motion=new();
+    public event Action<string>? Explanation;
+    readonly List<(Border card,Action open)> kernelCards=new();
+    string context="";
+    public void ShowKernel(double horizontalOffset){
+        if(kernelCards.Count==0){Explanation?.Invoke("Kernel Streaming\nNo endpoint is visible in this graph.");return;}
+        var target=kernelCards.MinBy(k=>Math.Abs(Canvas.GetLeft(k.card)-horizontalOffset));
+        target.card.BringIntoView();
+        target.open();
+    }
+    static void Inspectable(Border card,string title,Action open){
+        card.Focusable=true;
+        card.Cursor=System.Windows.Input.Cursors.Hand;
+        System.Windows.Automation.AutomationProperties.SetName(card,title);
+        card.MouseLeftButtonUp+=(_,e)=>{open();e.Handled=true;};
+        card.KeyDown+=(_,e)=>{
+            if(e.Key is System.Windows.Input.Key.Enter or System.Windows.Input.Key.Space){open();e.Handled=true;}
+        };
+    }
+    static string Meaning(string title)=>title switch{
+        "Kernel streaming" or "Kernel Streaming / PortCls"=>"Kernel Streaming is the Windows driver interface for audio filters and pins. This box marks the driver boundary. The inspector has not queried this endpoint’s KS filters or pins.",
+        "Driver / DSP" or "Audio hardware driver"=>"The driver exchanges audio buffers with the device. Some devices also process sound on a DSP. The exact driver binding and DSP activity are unknown here.",
+        "Mix per processing mode"=>"Windows can group streams that use the same processing mode before applying mode effects. The mode shown is based on correlated stream evidence when available.",
+        "Mix" or "Audio Engine Mixer"=>"On the shared software path, the engine combines audio before endpoint effects. The graph shows the expected mixer position; meters cannot verify an individual mixer invocation.",
+        _=>"This component is shown at its expected position in the audio path."
+    };
     public void Pause(){
         foreach(var group in routes.Values)
             foreach(var (pulse,_) in group){
@@ -75,7 +100,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         return brush;
     }
     void Begin(double width,double height){
-        Pause();transitions.Clear();channels.Clear();meters.Clear();routes.Clear();canvas.Children.Clear();canvas.Width=width;canvas.Height=height;
+        Pause();kernelCards.Clear();transitions.Clear();channels.Clear();meters.Clear();routes.Clear();canvas.Children.Clear();canvas.Width=width;canvas.Height=height;
     }
     void Place(UIElement item,double x,double y){
         Canvas.SetLeft(item,x);Canvas.SetTop(item,y);canvas.Children.Add(item);
@@ -96,11 +121,14 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         }
         var card=new Border{Width=w,Height=57,CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1.7),BorderBrush=Ink(color),
             Background=Ink(color switch{Green=>"#07180E",Red=>"#200E10",Blue=>"#08111B",_=>"#0E1013"}),Child=inner,ToolTip=tooltip??(title+" · "+sub)};
-        if(click!=null)card.MouseLeftButtonUp+=(_,_)=>click();
+        string scope=context;
+        Action open=click??(()=>Explanation?.Invoke($"{title}\n{Meaning(title)}\n{scope}\n{sub}"));
+        Inspectable(card,title,open);
+        if(title.StartsWith("Kernel",StringComparison.Ordinal))kernelCards.Add((card,open));
         Place(card,x-w/2,y);
     }
     public void Reference(){
-        Begin(660,870);double mid=330;
+        context="Synthetic reference example";Begin(660,870);double mid=330;
         Frame(660,196,379,"audiodg.exe — Audio Engine");
         string[] names=["chrome.exe","Spotify.exe","Game.exe"];int[] pids=[12480,8204,9612];
         for(int i=0;i<3;i++){
@@ -125,6 +153,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Begin(720,1000);
         double x=12;
         foreach(var endpoint in endpoints){
+            context=(capture?"Capture device: ":"Playback device: ")+endpoint.Name;
             var attached=s.Edges.Where(e=>e.To==endpoint.Id).Select(e=>s.Nodes[e.From]).ToArray();
             var sessions=attached.Where(n=>n.Kind=="Session").ToArray();
             var effects=s.Effects.Where(p=>p.Value.Endpoint==endpoint.Id).ToArray();
@@ -157,10 +186,13 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 if(items.Length==0)stack.Children.Add(new TextBlock{Text="No assignment observed",Foreground=Brushes.Silver});
                 foreach(var (key,a) in items){
                     var text=new TextBlock{Text=$"{a.Form} · {a.Name}\n{a.Runtime}",Foreground=Brushes.LightSteelBlue,ToolTip=s.Nodes[key].Evidence,TextTrimming=TextTrimming.CharacterEllipsis};
-                    text.MouseLeftButtonUp+=(_,_)=>select(key);stack.Children.Add(text);
+                    text.MouseLeftButtonUp+=(_,e)=>{select(key);e.Handled=true;};stack.Children.Add(text);
                 }
                 var border=new Border{Width=widthHint,Height=80,BorderBrush=Ink(Blue),BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(8),Background=Ink("#08111B"),Padding=new Thickness(6),
                     Child=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
+                var role=stage switch{"SFX"=>"Applies effects to an individual stream.","MFX"=>"Applies effects to streams grouped by processing mode.",_=>"Applies effects at the endpoint."};
+                Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n"+
+                    (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
                 Place(border,px-widthHint/2,y);
             }
             var endY=Y(1160);var sessionY=capture?1030:115;var procY=capture?1340:32;
@@ -218,6 +250,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         canvas.Height=1480;
     }
 }
+
 
 
 
