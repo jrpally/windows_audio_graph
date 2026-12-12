@@ -1,0 +1,13 @@
+namespace AudioInspector;
+public record Node(string Id,string Kind,string Name,string State,string Source,string Evidence);
+public record Edge(string From,string To,string Relation);
+public sealed class Snapshot {
+    public DateTime StartedUtc {get;} = DateTime.UtcNow;
+    public DateTime FinishedUtc {get;set;}
+    public string OS {get;} = Environment.OSVersion.VersionString;
+    public Dictionary<string,Node> Nodes {get;} = new();
+    public List<Edge> Edges {get;} = new();
+    public List<string> Problems {get;} = new();
+    public void Add(Node node) => Nodes[node.Id]=node;
+}
+

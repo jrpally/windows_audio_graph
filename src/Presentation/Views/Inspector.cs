@@ -16,17 +16,7 @@ public sealed class Inspector : Window {
     Snapshot? current;
     bool frozen, example, includeInactive;
     string? selection;
-    [STAThread] public static int Main(string[] args){
-        if(args.SequenceEqual(new[]{"--test-flow"}))return FlowTests.Run();
-        if(args.SequenceEqual(new[]{"--test-layouts"}))return ChannelLayoutTests.Run();
-        if(args.Length==2 && args[0]=="--snapshot"){
-            var snapshot=Inventory.Read(CancellationToken.None).GetAwaiter().GetResult();
-            File.WriteAllText(args[1],JsonSerializer.Serialize(snapshot,new JsonSerializerOptions{WriteIndented=true}));
-            return 0;
-        }
-        return new Application().Run(new Inspector());
-    }
-    Inspector(){
+    internal Inspector(IRouteSource source){
         layout=new PipelineDiagram(graph);
         Title="Windows Audio Pipeline Inspector | Live engine routes";Width=1150;Height=740;
         var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=55;
@@ -35,13 +25,14 @@ public sealed class Inspector : Window {
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen)layout.Pause();freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
         var save=new Button{Content="Export JSON",Padding=freeze.Padding};bar.Children.Add(save);
         save.Click+=(_,_)=>{if(current==null)return;var dialog=new SaveFileDialog{Filter="JSON snapshot|*.json",FileName="audio-snapshot.json"};
-            if(dialog.ShowDialog()==true)try{File.WriteAllText(dialog.FileName,JsonSerializer.Serialize(current,new JsonSerializerOptions{WriteIndented=true}));}catch(Exception e){MessageBox.Show(e.Message);}};
+            if(dialog.ShowDialog()==true)try{SnapshotExport.Write(dialog.FileName,current);}catch(Exception e){MessageBox.Show(e.Message);}};
         var preview=new CheckBox{Content="Reference example",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         preview.Checked+=(_,_)=>{example=true;Draw(current??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??new Snapshot());};bar.Children.Add(preview);
         var all=new CheckBox{Content="Include inactive endpoints",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         all.Checked+=(_,_)=>{includeInactive=true;Draw(current??new Snapshot());};all.Unchecked+=(_,_)=>{includeInactive=false;Draw(current??new Snapshot());};bar.Children.Add(all);
         bar.Children.Add(status);DockPanel.SetDock(details,Dock.Bottom);root.Children.Add(details);
         var tabs=new TabControl();root.Children.Add(tabs);
+        
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
         tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;};
         live.Sampled+=frame=>{signals=frame;if(!example)layout.SignalFrame(frame);};
@@ -53,7 +44,11 @@ public sealed class Inspector : Window {
         Closed+=(_,_)=>stop.Cancel();
         Loaded+=async (_,_)=>{
             while(!stop.IsCancellationRequested){
-                try{await live.Watch(()=>frozen,stop.Token);}
+                try{
+                    await foreach(var frame in source.Read(stop.Token)){
+                        if(!frozen)live.Paint(frame);
+                    }
+                }
                 catch(Exception e){if(!stop.IsCancellationRequested)live.Disconnected(e.Message);}
                 try{await Task.Delay(1500,stop.Token);}catch(OperationCanceledException){break;}
             }
@@ -89,6 +84,8 @@ public sealed class Inspector : Window {
             "Moving green dashes show session activity. Moving blue dashes trace the inferred engine and driver path. Playback flows down; capture flows up. Dotted gray lines show configuration.";
     }
 }
+
+
 
 
 

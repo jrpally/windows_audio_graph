@@ -53,7 +53,14 @@ internal sealed class PipelineDiagram(Canvas canvas){
         }
     }
     const string Gray="#718096",Blue="#4985DF",Green="#259957",Red="#E34E53";
-    static SolidColorBrush Ink(string hex)=>(SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+    readonly Dictionary<string,SolidColorBrush> palette=new();
+    SolidColorBrush Ink(string hex){
+        if(palette.TryGetValue(hex,out var cached))return cached;
+        var brush=(SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        brush.Freeze();
+        palette.Add(hex,brush);
+        return brush;
+    }
     void Begin(double width,double height){
         Pause();channels.Clear();meters.Clear();routes.Clear();canvas.Children.Clear();canvas.Width=width;canvas.Height=height;
     }
@@ -160,6 +167,7 @@ internal sealed class PipelineDiagram(Canvas canvas){
         if(endpoints.Length==0)Card(mid,748,350,"Audio endpoints","No matching endpoints");
     }
 }
+
 
 
 

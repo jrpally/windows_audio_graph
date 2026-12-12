@@ -36,13 +36,15 @@ JSON exports contain inventory, associations and findings. Review process names,
 
 ## Implementation
 
-| Component | Responsibility |
+| Directory | Responsibility |
 |---|---|
-| collector.cpp | Core Audio enumeration, device formats, spatial configuration and streaming meter samples |
-| Inventory.cs | Snapshot parsing, graph nodes, effect assignments and machine COM registration |
-| LiveRoutes.cs | Persistent collector connection and live route readings |
-| PipelineDiagram.cs and ChannelPanel.cs | Graph layout, signal animation and channel meters |
-| Inspector.cs | Desktop shell, refresh, freeze and export |
+| src/Native | Core Audio enumeration and signal collection |
+| src/Domain and src/Application | Telemetry records, source contract and snapshot export |
+| src/Infrastructure | Collector protocol and Windows registry access |
+| src/Presentation | WPF views, graph layout and animation |
+| tests | Layout, flow and collector protocol regression checks |
+
+See the [architecture review](docs/architecture.md) and [Copilot instructions](.github/copilot-instructions.md).
 
 Configured APO assignments and server paths provide installation evidence. Runtime APO activation, ETW event correlation and Kernel Streaming topology collection are outside the current implementation.
 
@@ -63,3 +65,4 @@ To build and test a package locally, run `.\Release.ps1 -Tag v1.2.3` in PowerShe
 ### Automatic build numbers
 
 Every push to main or a release tag starts a numbered Windows build. The Actions run number appears in the download name and the fourth component of the Windows file version. For example, build 42 of v1.2.3 produces GraphAudio-v1.2.3-build.42-win-x64.zip with file version 1.2.3.42. Retrying the same workflow run preserves its number. Main builds use the highest reachable stable version tag, starting at v0.1.0 before the first tag. Download main builds from the Actions run. Pushing a version tag also publishes the tested files to Releases.
+

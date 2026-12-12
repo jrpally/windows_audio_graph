@@ -21,7 +21,7 @@ try {
     & .\build.cmd -o $output "-p:Version=$version" "-p:FileVersion=$version.$BuildNumber" "-p:InformationalVersion=$package"
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 
-    foreach ($test in '--test-layouts','--test-flow') {
+    foreach ($test in '--test-layouts','--test-flow','--test-protocol') {
         dotnet "$output/AudioInspector.dll" $test
         if ($LASTEXITCODE -ne 0) { throw "Test failed: $test" }
     }
@@ -41,5 +41,6 @@ try {
 } finally {
     Pop-Location
 }
+
 
 
