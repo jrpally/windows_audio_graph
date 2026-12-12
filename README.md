@@ -1,0 +1,54 @@
+# GraphAudio - Windows Audio Pipeline Inspector
+
+GraphAudio is a read-only Windows desktop tool for answering "Which process is sending or receiving audio, on which device, and which channels currently carry signal?" It combines Core Audio session inventory, endpoint and session peak meters, and endpoint effect configuration in one graph.
+
+## Build and launch
+
+Use Windows x64, the .NET 10 SDK with desktop components, and Visual Studio or Build Tools with **Desktop development with C++** and a Windows SDK. From PowerShell in the repository root:
+
+```powershell
+.\build.cmd
+& ".\bin\Release\net10.0-windows\AudioInspector.exe"
+```
+
+The build produces a WPF application and its C++20 collector. Keep collector.exe beside AudioInspector.exe. The app samples live peak levels approximately every 250 ms and refreshes route discovery approximately every two seconds.
+
+## Reading the graph
+
+- Follow playback downward from process to session to output. Follow capture upward from input toward its consumers.
+- Green moving dashes indicate measured session activity. Blue moving dashes show an inferred route through the engine and driver stages driven by endpoint measurements. Freeze pauses the visualization.
+- Endpoint channel meters use the Windows speaker mask when available. FL and FR identify front left and right. BL and BR identify the rear pair. SL and SR identify the side pair. An unspecified mask produces numbered channels.
+- The mix format describes the endpoint. The active spatial format can identify Windows Sonic or Dolby Atmos. Source codec, stream sharing mode, exact audio engine host PID and per-APO processing remain unverified.
+- Select a component for its observation source. The Problems tab includes collection failures, including access-denied HRESULTs. A reference example is available as a separately labeled synthetic illustration.
+
+## Snapshots and tests
+
+Run these commands from the repository root after building. The inventory test uses PowerShell 7.
+
+```powershell
+dotnet .\bin\Release\net10.0-windows\AudioInspector.dll --test-layouts
+dotnet .\bin\Release\net10.0-windows\AudioInspector.dll --test-flow
+pwsh -File .\Test-Inventory.ps1
+dotnet .\bin\Release\net10.0-windows\AudioInspector.dll --snapshot snapshot.json
+```
+
+JSON exports contain inventory, associations and findings. Review process names, device identifiers and local paths before sharing a snapshot. The collector reads peak values without recording the audio waveform.
+
+## Implementation
+
+| Component | Responsibility |
+|---|---|
+| collector.cpp | Core Audio enumeration, device formats, spatial configuration and streaming meter samples |
+| Inventory.cs | Snapshot parsing, graph nodes, effect assignments and machine COM registration |
+| LiveRoutes.cs | Persistent collector connection and live route readings |
+| PipelineDiagram.cs and ChannelPanel.cs | Graph layout, signal animation and channel meters |
+| Inspector.cs | Desktop shell, refresh, freeze and export |
+
+Configured APO assignments and server paths provide installation evidence. Runtime APO activation, ETW event correlation and Kernel Streaming topology collection are outside the current implementation.
+
+## Microsoft documentation
+
+- [Audio sessions](https://learn.microsoft.com/windows/win32/coreaudio/audio-sessions)
+- [Channel masks](https://learn.microsoft.com/windows-hardware/drivers/audio/channel-mask)
+- [Audio Processing Object architecture](https://learn.microsoft.com/windows-hardware/drivers/audio/audio-processing-object-architecture)
+
