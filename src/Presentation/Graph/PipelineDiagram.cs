@@ -21,7 +21,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         target.card.BringIntoView();
         target.open();
     }
-    static void Inspectable(Border card,string title,Action open){
+    static void Inspectable(FrameworkElement card,string title,Action open){
         card.Focusable=true;
         card.Cursor=System.Windows.Input.Cursors.Hand;
         System.Windows.Automation.AutomationProperties.SetName(card,title);
@@ -165,8 +165,13 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             // Keep each endpoint, including its driver and device meters, in a distinct column.
             int Y(int renderY)=>capture?1340-renderY:renderY;
             int engineTop=Math.Min(Y(440),Y(880))-38;
-            Place(new Rectangle{Width=width-12,Height=565,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}},x,engineTop);
-            Place(new TextBlock{Text="audiodg.exe · schematic · host association unknown",Foreground=Brushes.White},x+8,engineTop+3);
+            var engineArea=new Rectangle{Fill=Brushes.Transparent,Width=width-12,Height=565,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}};
+            Place(engineArea,x,engineTop);
+            var engineHeading=new TextBlock{Text="audiodg.exe · schematic · host association unknown",Foreground=Brushes.White,Background=Brushes.Black};
+            Action inspectEngine=()=>Explanation?.Invoke($"Windows audio engine\nWindows can host software audio effects inside audiodg.exe. The dashed frame groups the stream, mode and endpoint stages for {endpoint.Name}.\n\nEvidence\nEndpoint meters measure signal at the device. Those readings do not identify which audio engine process handled this stream.");
+            Inspectable(engineArea,"Audio engine frame",inspectEngine);
+            Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
+            Place(engineHeading,x+8,engineTop+3);
             Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,0);
             void Meter(Node node,double px,int y,bool stream){
                 var label=new TextBlock{Width=218,Background=Brushes.Black,Foreground=Brushes.White,TextAlignment=TextAlignment.Center};
@@ -176,6 +181,9 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 var panel=new ChannelPanel(stream);
                 channels[node.Id]=panel;
                 var viewer=new ScrollViewer{Content=panel,Width=244,Height=stream?198:180,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+                Action inspectMeter=()=>Explanation?.Invoke($"{node.Name} — signal meter\nDevice: {endpoint.Name}\n{(stream?"This meter measures the session.":"This meter measures the whole endpoint.")} A silent sample means Windows reported zero peak during this measurement. An unavailable reading means no measurement was returned.\n\nReading at selection\n{label.Text}\n{panel.Describe()}");
+                Inspectable(label,"Peak reading",inspectMeter);Inspectable(bar,"Peak meter",inspectMeter);
+                Inspectable(panel,"Channel and format details",inspectMeter);
                 Place(viewer,px-122,y+88);
             }
             void Stage(string stage,int y,double px,string path,double widthHint){
@@ -186,7 +194,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 if(items.Length==0)stack.Children.Add(new TextBlock{Text="No assignment observed",Foreground=Brushes.Silver});
                 foreach(var (key,a) in items){
                     var text=new TextBlock{Text=$"{a.Form} · {a.Name}\n{a.Runtime}",Foreground=Brushes.LightSteelBlue,ToolTip=s.Nodes[key].Evidence,TextTrimming=TextTrimming.CharacterEllipsis};
-                    text.MouseLeftButtonUp+=(_,e)=>{select(key);e.Handled=true;};stack.Children.Add(text);
+                    Inspectable(text,a.Name,()=>select(key));stack.Children.Add(text);
                 }
                 var border=new Border{Width=widthHint,Height=80,BorderBrush=Ink(Blue),BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(8),Background=Ink("#08111B"),Padding=new Thickness(6),
                     Child=new ScrollViewer{Content=stack,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}};
@@ -220,6 +228,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     Card(px,procY,230,string.Join(", ",owners.DefaultIfEmpty("Unknown · no PID association")),"Session owner",Gray,()=>select(owner?.From??session.Id));
                     Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id));Meter(session,px,sessionY,true);
                     var note=new TextBlock{Foreground=Brushes.Orange,Width=250,TextWrapping=TextWrapping.Wrap};
+                    Inspectable(note,"Channel conversion details",()=>Explanation?.Invoke(note.Text+"\nThe session exposes more channels than the endpoint mix. Windows may combine or virtualize those channels. Meter readings alone cannot identify the component performing the conversion."));
                     Place(note,px-125,capture?995:397);
                     transitions[session.Id]=(endpoint.Id,note,effects.Any(p=>p.Value.Name.Contains("virtualiz",StringComparison.OrdinalIgnoreCase)));
                 }
@@ -250,6 +259,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         canvas.Height=1480;
     }
 }
+
+
 
 
 

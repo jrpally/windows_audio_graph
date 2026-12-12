@@ -25,6 +25,7 @@ internal sealed class ChannelPanel : StackPanel {
     public string Reason { get; set; }="no correlated stream event";
     public ChannelPanel(bool stream=false){streamPanel=stream;Width=204;Children.Add(format);Children.Add(spatial);Children.Add(channels);}
     static string Known(string? value)=>string.IsNullOrEmpty(value)?"unknown":value;
+    public string Describe()=>string.Join("\n",new[]{format.Text,spatial.Text}.Concat(rows.Select(row=>$"{row.label.ToolTip} · {row.label.Text}")).Where(text=>text.Length>0));
     public void Update(Signal? sample){
         var count=sample?.Channels??0;
         var peaks=sample?.Peaks??[];
@@ -59,5 +60,6 @@ internal sealed class ChannelPanel : StackPanel {
         }
     }
 }
+
 
 

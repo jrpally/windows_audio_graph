@@ -21,10 +21,21 @@ public sealed class Inspector : Window {
     Snapshot? current;
     bool frozen, example, includeInactive;
     string? selection,explanation;
+    Window? componentWindow;
+    readonly TextBox componentText=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.Black,Foreground=Brushes.White,Padding=new Thickness(16),FontSize=15};
+    void OpenComponent(){
+        componentText.Text=details.Text;
+        componentText.ScrollToHome();
+        if(componentWindow==null){
+            componentWindow=new Window{Title="Component details",Owner=this,Width=540,Height=420,MinWidth=320,MinHeight=220,Content=componentText,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+            componentWindow.Closed+=(_,_)=>{componentWindow!.Content=null;componentWindow=null;};
+            componentWindow.Show();
+        }else componentWindow.Activate();
+    }
     internal Inspector(IRouteSource source){
         layout=new PipelineDiagram(graph,audioEvents);
         captureLayout=new PipelineDiagram(captureCanvas,audioEvents);
-        void Explain(string message){selection=null;explanation=message;details.Text=message;}
+        void Explain(string message){selection=null;explanation=message;details.Text=message;OpenComponent();}
         layout.Explanation+=Explain;captureLayout.Explanation+=Explain;
         Title="Windows Audio Pipeline Inspector | Live engine routes";Width=1150;Height=740;
         var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
@@ -99,7 +110,7 @@ public sealed class Inspector : Window {
     void Draw(Snapshot s){
 
         streams.ItemsSource=audioEvents.StreamDetails();
-        captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);},true);
+        captureLayout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();},true);
         captureLayout.SignalFrame(signals);
         vendors.Text=string.Join("\n\n",s.VendorComponents.DefaultIfEmpty("No matching vendor components observed"));
         if(example){
@@ -107,7 +118,7 @@ public sealed class Inspector : Window {
             details.Text=explanation??"Reference example · Synthetic illustration. Switch off to inspect live observations.";
             return;
         }
-        layout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);});
+        layout.Live(s,includeInactive,id=>{explanation=null;selection=id;ShowDetails(s);OpenComponent();});
         layout.SignalFrame(signals);
         ShowDetails(s);
     }
@@ -128,10 +139,18 @@ public sealed class Inspector : Window {
             "Endpoint"=>"Windows exposes this device as a playback destination or capture source. Its mix format describes the device side.",
             "APO"=>"Windows has an audio effect configured here. A DLL observed in an audio host establishes module presence; processing requires separate evidence.",
             _=>"This component was discovered during audio inventory."};
+        if(s.Effects.TryGetValue(n.Id,out var effect)){
+            string device=s.Nodes.GetValueOrDefault(effect.Endpoint)?.Name??effect.Endpoint;
+            var role=effect.Stage switch{"SFX"=>"processes an individual stream","MFX"=>"processes audio grouped by processing mode","EFX"=>"processes the endpoint mix",_=>"is assigned to a legacy effect stage"};
+            var modes=effect.Modes.Length==0?"Windows did not list any supported modes.":string.Join(", ",effect.Modes);
+            details.Text=$"{effect.Name}\nThis Windows audio effect {role}.\n\nWhere it is configured\n{device} · {effect.Stage} · {effect.PathType} path · {effect.Form} assignment\nSupported modes: {modes}\n\nWhat Windows reported\n{effect.Runtime}\nConfiguration alone cannot establish that the effect processed this audio.\n\nTechnical details\nEffect library: {effect.Dll??"Unknown — no readable server registration"}\nClass ID: {effect.Clsid}\nRegistry slot: {effect.Slot}\n{n.Evidence}";
+            return;
+        }
         var related=s.Edges.Where(e=>e.From==n.Id||e.To==n.Id).Select(e=>s.Nodes.GetValueOrDefault(e.From==n.Id?e.To:e.From)?.Name).OfType<string>().Distinct();
         details.Text=$"{n.Name}\n{meaning}\nStatus: {n.State}\nConnected components: {string.Join(", ",related.DefaultIfEmpty("none observed"))}\nEvidence from {n.Source}\n{n.Evidence}";
     }
 }
+
 
 
 

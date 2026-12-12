@@ -14,7 +14,8 @@ internal static class PipelineEvidenceTests {
         }
         var canvas=new Canvas();var graph=new PipelineDiagram(canvas);
         foreach(bool capture in new[]{false,true}){
-            graph.Live(snapshot,false,_=>{},capture);
+            string? nodeSelected=null;
+            graph.Live(snapshot,false,id=>nodeSelected=id,capture);
             var titles=canvas.Children.OfType<Border>().Select(b=>(b.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text).ToArray();
             var boxes=canvas.Children.OfType<Border>().ToArray();
             string? detail=null;
@@ -25,6 +26,13 @@ internal static class PipelineEvidenceTests {
             if(detail==null || !detail.Contains("KS filters") || !detail.Contains((capture?"Capture":"Render")+" device"))
                 throw new Exception("Kernel navigation lost its endpoint explanation");
             if(boxes.Any(b=>!b.Focusable))throw new Exception("Graph card cannot receive keyboard inspection");
+            graph.Explanation+=Observe;
+            foreach(var element in canvas.Children.OfType<FrameworkElement>().Where(c=>c.Focusable && c is not ScrollViewer)){
+                nodeSelected=null;detail=null;
+                element.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
+                if(nodeSelected==null && string.IsNullOrWhiteSpace(detail))throw new Exception("Mouse click produced no detail for "+element.GetType().Name);
+            }
+            graph.Explanation-=Observe;
             double StageTop(string prefix){
                 var stage=boxes.Single(b=>b.Child is ScrollViewer {Content:StackPanel stack}
                     && stack.Children[0] is TextBlock heading && heading.Text.StartsWith(prefix) && heading.Text.EndsWith("Software"));
@@ -60,6 +68,7 @@ internal static class PipelineEvidenceTests {
             throw new Exception("Session metering count was presented as a stream format");
     }
 }
+
 
 
 
