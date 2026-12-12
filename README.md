@@ -77,3 +77,11 @@ SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and comp
 ### Tester workflow
 
 Select **Fit graph** to see the complete path, or enable **Pan (drag)** to grab anywhere on the diagram, including over meters. Turn Pan off to inspect a component. In the inspector, **Overview** shows the route, format or effect assignment, **Diagnostic checks** distinguishes configuration, host loading and processing evidence, and **Evidence** contains the copyable identifiers and paths. Use **Set comparison baseline** on a known-good component, select another component of the same kind and open **Compare** to see field differences. The comparison lasts for the current application session. **Copy report** copies the selected report for a bug filing.
+
+### AI diagnostic export
+
+Use **Export AI JSON** to capture the displayed render and capture diagrams before the save dialog opens. Enable **Include inactive endpoints** for additional graph columns. The inventory includes discovered devices even when hidden. The QA section includes the current lookup, baseline and sampled history when available.
+
+For an unattended inventory with one meter frame, run `AudioInspector.exe --diagnose AudioGraph-AI.json`. The existing `--snapshot` command skips meter acquisition. CLI exports have no interactive QA history.
+
+GraphAudio/1.0 uses graph-local From/To IDs, with InventoryIds linking boxes to top-level Nodes and Effects. MeterId identifies the source of the reading, not an inline probe. ETW fields can be unavailable. Compare timestamps before attributing a reading to a route. Reference examples are marked synthetic. Reports contain local paths, application names and device identifiers.

@@ -41,9 +41,17 @@ public sealed class Inspector : Window {
         var bar=new StackPanel{Orientation=Orientation.Horizontal};DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
-        var save=new Button{Content="Export JSON",Padding=freeze.Padding};bar.Children.Add(save);
-        save.Click+=(_,_)=>{if(current==null)return;var dialog=new SaveFileDialog{Filter="JSON snapshot|*.json",FileName="audio-snapshot.json"};
-            if(dialog.ShowDialog()==true)try{SnapshotExport.Write(dialog.FileName,current);}catch(Exception e){MessageBox.Show(e.Message);}};
+        var audit=new AuditView();
+        DateTime? sampledUtc=null;
+        var save=new Button{Content="Export AI JSON",ToolTip="Export both diagrams, inventory, meters, trace evidence and QA history",Padding=freeze.Padding};bar.Children.Add(save);
+        save.Click+=(_,_)=>{
+            if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
+            try{
+                var json=SnapshotExport.Create(current,layout,captureLayout,signals,audioEvents,audit.Export(),example,includeInactive,sampledUtc,frozen);
+                var dialog=new SaveFileDialog{Filter="Audio diagnostics JSON|*.json",FileName=$"AudioGraph-AI-{DateTime.Now:yyyyMMdd-HHmmss}.json"};
+                if(dialog.ShowDialog(this)==true)SnapshotExport.Save(dialog.FileName,json);
+            }catch(Exception e){MessageBox.Show(this,e.Message,"JSON export failed");}
+        };
         var preview=new CheckBox{Content="Reference example",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         preview.Checked+=(_,_)=>{example=true;Draw(current??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??new Snapshot());};bar.Children.Add(preview);
         var all=new CheckBox{Content="Include inactive endpoints",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
@@ -56,7 +64,7 @@ public sealed class Inspector : Window {
         
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
         tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;};
-        live.Sampled+=frame=>{signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);UpdateProblems();};
+        live.Sampled+=frame=>{sampledUtc=DateTime.UtcNow;signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);UpdateProblems();};
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
         var playback=new DockPanel{Background=Brushes.Black};
@@ -71,7 +79,7 @@ public sealed class Inspector : Window {
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
         tabs.Items.Add(new TabItem{Header="Stream events",Content=streams});
-        var audit=new AuditView();
+
         audit.Inspect+=id=>{if(current==null)return;selection=id;explanation=null;ShowDetails(current);OpenComponent();};
         tabs.Items.Add(new TabItem{Header="Diagnostics",Content=audit});
         Closed+=(_,_)=>{stop.Cancel();audioEvents.Dispose();};

@@ -6,6 +6,8 @@ using System.Windows.Media.Animation;
 
 namespace AudioInspector;
 internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
+    DiagramMap map=new();
+    public object Export()=>map.Export(canvas.Width,canvas.Height);
     readonly Dictionary<string,(string endpoint,TextBlock note,bool virtualizer)> transitions=new();
     public IEnumerable<string> FormatFindings {get;private set;}=[];
     readonly Dictionary<string,(TextBlock text, ProgressBar bar)> meters=new();
@@ -102,6 +104,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         return brush;
     }
     void Begin(double width,double height){
+        map=new DiagramMap();
         Pause();kernelCards.Clear();transitions.Clear();channels.Clear();meters.Clear();routes.Clear();canvas.Children.Clear();canvas.Width=width;canvas.Height=height;
     }
     void Place(UIElement item,double x,double y){
@@ -118,7 +121,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Place(new Rectangle{Width=width-24,Height=height,RadiusX=14,RadiusY=14,Stroke=Ink("#96A2B2"),StrokeDashArray=new DoubleCollection{6,4},StrokeThickness=1.6},12,top);
         Place(new TextBlock{Text=title,Width=width,TextAlignment=TextAlignment.Center,Foreground=Brushes.White,FontSize=17,FontWeight=FontWeights.Bold},0,top+8);
     }
-    void Card(double x,double y,double w,string title,string sub,string color=Gray,Action? click=null,string? tooltip=null){
+    void Card(double x,double y,double w,string title,string sub,string color=Gray,Action? click=null,string? tooltip=null,params string[] inventoryIds){
+        map.Box(x,y,w,57,title,sub,inventoryIds);
         var inner=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,6,0)};
         foreach(var (label,size,weight) in new[]{(title,17d,FontWeights.SemiBold),(sub,14d,FontWeights.Normal)}){
             inner.Children.Add(new TextBlock{Text=label,TextAlignment=TextAlignment.Center,FontSize=size,FontWeight=weight,Foreground=Ink(size==14 && (color==Green||color==Red)?color:"#EBEFF4"),TextTrimming=TextTrimming.CharacterEllipsis});
@@ -136,6 +140,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Frame(660,196,379,"audiodg.exe — Audio Engine");
         string[] names=["chrome.exe","Spotify.exe","Game.exe"];int[] pids=[12480,8204,9612];
         void ExampleLink(double x,double y,double tx,double ty,string from,string to,bool dotted=false){
+            map.Link(new(x,y),new(tx,ty),"Reference","Synthetic",null,false);
             Wire(x,y,tx,ty,dotted);
             var hit=new Line{X1=x,Y1=y,X2=tx,Y2=ty,Stroke=Brushes.Transparent,StrokeThickness=14,ToolTip=$"{from} → {to}"};
             Inspectable(hit,$"{from} → {to}",()=>Explanation?.Invoke($"Audio connection\nFrom: {from}\nTo: {to}\nEvidence: Synthetic reference example"));
@@ -143,6 +148,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         }
         for(int i=0;i<3;i++){
             int x=120+210*i;
+            map.Box(x,320,0,0,"Junction","Synthetic");
             ExampleLink(x,69,x,114,names[i],"WASAPI stream");
             ExampleLink(x,171,x,241,"WASAPI stream · "+names[i],"SFX",true);
             ExampleLink(x,298,x,320,"SFX · "+names[i],"MFX");
@@ -171,6 +177,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Begin(720,1000);
         double x=12;
         foreach(var endpoint in endpoints){
+            map.Endpoint=endpoint.Id;
             context=(capture?"Capture device: ":"Playback device: ")+endpoint.Name;
             var attached=s.Edges.Where(e=>e.To==endpoint.Id).Select(e=>s.Nodes[e.From]).ToArray();
             var sessions=attached.Where(n=>n.Kind=="Session").ToArray();
@@ -220,10 +227,12 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 var role=stage switch{"SFX"=>"Applies effects to an individual stream.","MFX"=>"Applies effects to streams grouped by processing mode.",_=>"Applies effects at the endpoint."};
                 Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n"+
                     (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
+                map.Box(px,y,widthHint,80,stage,path,items.Select(p=>p.Key).ToArray());
                 Place(border,px-widthHint/2,y);
             }
             var endY=Y(1160);var sessionY=capture?1030:115;var procY=capture?1340:32;
             void Connect(string meter,string from,string to,Point start,Point end,string path,bool observed=false,bool animate=true){
+                map.Link(start,end,path,observed?"Observed association":"Inferred topology",meter,animate,capture);
                 if(animate)Flow(meter,!observed,start,end);
                 else Wire(start.X,start.Y,end.X,end.Y,true);
                 string source=capture?to:from;
@@ -255,6 +264,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             var offloadSfx=StagePoint(branch,440);
             var offloadMfx=StagePoint(branch,650);
             var offloadJoin=new Point(branch,driver.Y);
+            map.Box(branch,driver.Y,0,0,"Offload junction","Routing bend");
             void OffloadBranch(string id,bool animate){
                 Connect(id,"Offload SFX","Offload MFX",offloadSfx,offloadMfx,"Offload",animate:animate);
                 Connect(id,"Offload MFX","Driver / DSP",offloadMfx,offloadJoin,"Offload",animate:animate);
@@ -285,8 +295,10 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                         Connect(session.Id,$"SFX · {app}","Mix per processing mode",sfx,StagePoint(ModeX(mode),550,57),$"Software · {mode}");
                     }
                     var owner=s.Edges.FirstOrDefault(e=>e.To==session.Id);
-                    Card(px,procY,230,string.Join(", ",owners.DefaultIfEmpty("Unknown · no PID association")),"Session owner",Gray,()=>select(owner?.From??session.Id));
-                    Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id));Meter(session,px,sessionY,true);
+                    Card(px,procY,230,string.Join(", ",owners.DefaultIfEmpty("Unknown · no PID association")),"Session owner",Gray,()=>select(owner?.From??session.Id),inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
+                    Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id),inventoryIds:[session.Id]);
+                    map.Port(entry,new Point(px,sessionY));
+                    Meter(session,px,sessionY,true);
                     var note=new TextBlock{Foreground=Brushes.Orange,Width=250,TextWrapping=TextWrapping.Wrap};
                     Inspectable(note,"Channel conversion details",()=>Explanation?.Invoke(note.Text+"\nThe session exposes more channels than the endpoint mix. Windows may combine or virtualize those channels. Meter readings alone cannot identify the component performing the conversion."));
                     Place(note,px-125,capture?995:397);
@@ -312,7 +324,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 foreach(var (stage,y) in new[]{("SFX",440),("MFX",650),("EFX",880)})Stage(stage,Y(y),branch+250,"Keyword",230);
             Card(center,Y(982),260,"Kernel streaming","Unknown · pins not observed");
             Card(center,Y(1060),260,"Driver / DSP","Unknown · binding not observed");
-            Card(center,endY,270,endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id));
+            Card(center,endY,270,endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),inventoryIds:[endpoint.Id]);
             Meter(endpoint,capture?branch:center,endY,false);
             x+=width+24;
         }

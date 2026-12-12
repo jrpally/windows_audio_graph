@@ -28,6 +28,13 @@ internal static class FlowTests {
         foreach(var direction in new[]{"Playback","Capture"}){
             signals["session:test"]=signals["device"]=Sample(direction,0.2);
             diagram.SignalFrame(signals);
+            var other=new PipelineDiagram(new Canvas());
+            other.Live(s,true,_=>{},true);
+            var export=System.Text.Json.JsonDocument.Parse(SnapshotExport.Create(s,diagram,other,signals));
+            var graph=export.RootElement.GetProperty("Diagrams").GetProperty("Render");
+            if(graph.GetProperty("Edges").GetArrayLength()<9 || export.RootElement.GetProperty("Meters").GetProperty("session:test").GetProperty("Peak").GetProperty("Linear").GetDouble()!=0.2)
+                throw new Exception("Incomplete diagnostic JSON");
+            export.Dispose();
             var active=surface.Children.OfType<Polyline>().Where(p=>p.HasAnimatedProperties).ToArray();
             if(active.Length!=9 || active.Any(p=>Math.Abs(p.Points.First().Y-p.Points.Last().Y)>150))
                 throw new InvalidOperationException("Incomplete animated route");

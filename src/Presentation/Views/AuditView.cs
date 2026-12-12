@@ -167,6 +167,8 @@ internal sealed class AuditView : DockPanel {
         status.Text=$"{latest.FinishedUtc:HH:mm:ss} UTC · {effectRows.Count} assignments · {latest.Diagnostics.Count} checks flagged · {reference}\nInventory sampled every ~3 seconds. DLL presence alone cannot confirm APO execution.";
     }
 
+    internal object Export()=>new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
+
     void Save(){
         if(latest==null)return;
         var report=new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Inventory=latest,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
