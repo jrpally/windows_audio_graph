@@ -7,6 +7,7 @@ using System.Windows.Media.Animation;
 namespace AudioInspector;
 internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
     DiagramMap map=new();
+    internal DiagramMap Diagram=>map;
     public object Export()=>map.Export(canvas.Width,canvas.Height);
     readonly Dictionary<string,(string endpoint,TextBlock note,bool virtualizer)> transitions=new();
     public IEnumerable<string> FormatFindings {get;private set;}=[];

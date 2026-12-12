@@ -23,7 +23,10 @@ internal sealed class DiagramMap {
         links.Add(()=>new(ports[start],ports[end],path,evidence,meter,usesMeter,start,end));
     }
 
+    internal IReadOnlyList<DiagramBox> Boxes=>boxes;
+    internal DiagramLink[] Connections()=>links.Select(build=>build()).ToArray();
+
     public object Export(double width,double height)=>new{
-        Width=width,Height=height,Units="WPF device-independent pixels",Nodes=boxes,Edges=links.Select(build=>build()).ToArray()
+        Width=width,Height=height,Units="WPF device-independent pixels",Nodes=boxes,Edges=Connections()
     };
 }

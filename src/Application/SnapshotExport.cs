@@ -59,7 +59,7 @@ internal static class SnapshotExport {
         return new([],["No meter frame returned"],false);
     }
 
-    public static void Write(string path,Snapshot snapshot,RouteFrame? frame=null){
+    public static void Write(string path,Snapshot snapshot,RouteFrame? frame=null,bool plainText=false){
         var render=new PipelineDiagram(new Canvas());
         var capture=new PipelineDiagram(new Canvas());
         render.Live(snapshot,true,_=>{});
@@ -72,6 +72,8 @@ internal static class SnapshotExport {
             render.SignalFrame(readings);
             capture.SignalFrame(readings);
         }
-        Save(path,Create(snapshot,render,capture,readings,sampledUtc:frame==null?null:DateTime.UtcNow));
+        DateTime? sampled=frame==null?null:DateTime.UtcNow;
+        Save(path,plainText?GraphText.Create(snapshot,render,capture,readings,null,sampled,false,true)
+            :Create(snapshot,render,capture,readings,sampledUtc:sampled));
     }
 }

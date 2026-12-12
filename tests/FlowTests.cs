@@ -34,6 +34,11 @@ internal static class FlowTests {
             var graph=export.RootElement.GetProperty("Diagrams").GetProperty("Render");
             if(graph.GetProperty("Edges").GetArrayLength()<9 || export.RootElement.GetProperty("Meters").GetProperty("session:test").GetProperty("Peak").GetProperty("Linear").GetDouble()!=0.2)
                 throw new Exception("Incomplete diagnostic JSON");
+            var report=GraphText.Create(s,diagram,other,signals,null,DateTime.UtcNow,false,true);
+            if(!report.Contains("Session ID: session:test") || !report.Contains("Kernel streaming") ||
+                !report.Contains("=== CAPTURE ===") || !report.Contains("dBFS") ||
+                report.Count(c=>c=='\u2192')!=diagram.Diagram.Connections().Length+other.Diagram.Connections().Length)
+                throw new Exception("Incomplete text graph");
             export.Dispose();
             var active=surface.Children.OfType<Polyline>().Where(p=>p.HasAnimatedProperties).ToArray();
             if(active.Length!=9 || active.Any(p=>Math.Abs(p.Points.First().Y-p.Points.Last().Y)>150))

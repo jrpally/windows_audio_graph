@@ -43,6 +43,16 @@ public sealed class Inspector : Window {
         freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
         var audit=new AuditView();
         DateTime? sampledUtc=null;
+        var graphText=new Button{Content="Export Graph (.txt)",Padding=freeze.Padding,ToolTip="Save the entire render and capture diagrams as readable text"};
+        bar.Children.Add(graphText);
+        graphText.Click+=(_,_)=>{
+            if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
+            try{
+                var report=GraphText.Create(current,layout,captureLayout,signals,audioEvents,sampledUtc,example,includeInactive);
+                var dialog=new SaveFileDialog{Filter="Plain text (*.txt)|*.txt",DefaultExt=".txt",FileName=$"AudioGraph-{DateTime.Now:yyyyMMdd-HHmmss}.txt"};
+                if(dialog.ShowDialog(this)==true)SnapshotExport.Save(dialog.FileName,report);
+            }catch(Exception e){MessageBox.Show(this,e.Message,"Graph export failed");}
+        };
         var save=new Button{Content="Export AI JSON",ToolTip="Export both diagrams, inventory, meters, trace evidence and QA history",Padding=freeze.Padding};bar.Children.Add(save);
         save.Click+=(_,_)=>{
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
