@@ -6,5 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" /></ItemGroup>
   <ItemGroup><None Update="collector.exe" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>
+

@@ -26,8 +26,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Test failed: $test" }
     }
     & .\Test-Inventory.ps1 -ReleaseDirectory $output
-    $assets = @('AudioInspector.exe','AudioInspector.dll','AudioInspector.deps.json','AudioInspector.runtimeconfig.json','collector.exe') |
-        ForEach-Object { (Get-Item -LiteralPath (Join-Path $output $_)).FullName }
+    $assets = @(Get-ChildItem -LiteralPath $output | Where-Object Extension -ne ".pdb" | ForEach-Object FullName)
     $archive = "bin/GraphAudio-$package-win-x64.zip"
     Compress-Archive -LiteralPath ($assets + (Get-Item README.md).FullName) -DestinationPath $archive -Force
     $checksum = "$archive.sha256"
@@ -41,6 +40,7 @@ try {
 } finally {
     Pop-Location
 }
+
 
 
 

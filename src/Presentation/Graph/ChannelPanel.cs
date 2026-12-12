@@ -20,13 +20,26 @@ internal sealed class ChannelPanel : StackPanel {
             return Enumerable.Range(1,count).Select(i=>"Ch "+i).ToArray();
         return Speakers.Where((_,i)=>(mask&(1u<<i))!=0).ToArray();
     }
-    public ChannelPanel(){Width=204;Children.Add(format);Children.Add(spatial);Children.Add(channels);}
+    readonly bool streamPanel;
+    public StreamFacts? Facts { get; set; }
+    public string Reason { get; set; }="no correlated stream event";
+    public ChannelPanel(bool stream=false){streamPanel=stream;Width=204;Children.Add(format);Children.Add(spatial);Children.Add(channels);}
+    static string Known(string? value)=>string.IsNullOrEmpty(value)?"unknown":value;
     public void Update(Signal? sample){
         var count=sample?.Channels??0;
         var peaks=sample?.Peaks??[];
         var mask=sample?.Mask??0;
-        format.Text=(sample?.Source is {Length:>0} src?src+" · ":"")+Layout(count,mask)+(sample?.Rate>0?$" · {sample.Rate/1000d:g} kHz":"");
-        spatial.Text=sample?.Direction=="Playback"?"Spatial · "+sample.Spatial+"\nSource codec · Unknown":"";
+        if(streamPanel){
+            var facts=Facts;
+            format.Text=facts is {Rate:>0,Channels:>0}
+                ? $"Stream: {Layout(facts.Channels,facts.Mask)} · {facts.Rate} Hz"
+                : "Stream: stream format unavailable";
+            spatial.Text=$"Meter channels: {(count>0?count.ToString():"unknown")}\nMode: {Known(facts?.Mode)} · {Known(facts?.Share)}\nCodec: {Known(facts?.Codec)} · Offload: {Known(facts?.Offload)}\n{Reason}";
+            mask=facts?.Channels==count?facts.Mask:0;
+        }else{
+            format.Text="Device: "+Layout(count,mask)+(sample?.Rate>0?$" · {sample.Rate} Hz":"")+" · "+(sample?.Source??"format unknown");
+            spatial.Text=sample?.Direction=="Playback"?"Spatial: "+sample.Spatial:"";
+        }
         var length=peaks.Length>0?peaks.Length:count;
         var labels=Names(length,length==count?mask:0);
         if(rows.Count!=length){
@@ -46,4 +59,5 @@ internal sealed class ChannelPanel : StackPanel {
         }
     }
 }
+
 

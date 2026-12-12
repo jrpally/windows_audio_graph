@@ -18,7 +18,7 @@ internal sealed class LiveRoutes : ScrollViewer {
     }
     string Owner(string raw){
         if(!int.TryParse(raw,out int pid))return "Process unavailable";
-        if(pid==0)return "System / PID 0";
+        if(pid==0)return "System sounds";
         if(names.TryGetValue(pid,out var name))return name;
         try {using var p=Process.GetProcessById(pid);name=p.ProcessName+" ("+pid+")";}
         catch(Exception e) when(e is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException){name="PID "+pid;}
@@ -59,6 +59,7 @@ internal sealed class LiveRoutes : ScrollViewer {
     }
     public void Disconnected(string reason){Sampled?.Invoke(new());cards.Clear();rows.Children.Clear();rows.Children.Add(clock);clock.Text=reason;}
 }
+
 
 
 

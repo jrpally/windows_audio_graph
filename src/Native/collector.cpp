@@ -122,7 +122,7 @@ void describeEndpoint(Route& route,IMMDevice* device,IPropertyStore* props){
         auto active=config.ActiveSpatialAudioFormat();
         route.spatial=active.empty()?L"Off":active.c_str();
         if(active.empty())return;
-        if(active==L"{00000000-0000-0000-0000-000000000000}"){route.spatial=L"No named spatial format";return;}
+        if(active==L"{00000000-0000-0000-0000-000000000000}"){route.spatial=L"None";return;}
         if(active==SpatialAudioFormatSubtype::DolbyAtmosForHeadphones())route.spatial=L"Dolby Atmos for Headphones";
         else if(active==SpatialAudioFormatSubtype::DolbyAtmosForHomeTheater())route.spatial=L"Dolby Atmos for Home Theater";
         else if(active==SpatialAudioFormatSubtype::WindowsSonic())route.spatial=L"Windows Sonic";
@@ -160,9 +160,13 @@ std::vector<Route> discoverRoutes(){
             for(int j=0;j<total;++j){
                 ComPtr<IAudioSessionControl> base;ComPtr<IAudioSessionControl2> session;ComText instance;
                 if(!ok(list->GetSession(j,&base),L"Session",id.str())||!ok(base.As(&session),L"Session control",id.str())||!ok(session->GetSessionInstanceIdentifier(&instance.value),L"Session instance",id.str()))continue;
-                Route route=endpoint;route.meter.Reset();route.session=instance.str();
+                Route route{};
+                route.endpoint=endpoint.endpoint;route.name=endpoint.name;route.direction=endpoint.direction;
+                route.session=instance.str();
                 route.meterStatus=session.As(&route.meter);
-                route.peaks.clear();sizeMeter(route);
+                sizeMeter(route);
+                route.channels=(unsigned)route.peaks.size();
+                route.formatSource=L"Session meter channels";
                 DWORD pid{};auto hr=session->GetProcessId(&pid);
                 if(ok(hr,L"Session PID",route.session))route.pid=std::to_wstring(pid);
                 route.association=hr==S_OK?L"Session":L"Shared or unattributed session";
@@ -199,6 +203,7 @@ int main(int argc,char** argv){
     if(argc==2 && std::string(argv[1])=="--monitor")monitor();else result=collect();
     CoUninitialize();return result;
 }
+
 
 
 

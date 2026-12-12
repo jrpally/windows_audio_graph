@@ -1,7 +1,11 @@
 namespace AudioInspector;
 public record Node(string Id,string Kind,string Name,string State,string Source,string Evidence);
 public record Edge(string From,string To,string Relation);
+public record Assignment(string Endpoint,string Stage,string PathType,string Form,int Slot,string Clsid,string Name,string? Dll,string[] Modes,string Runtime);
 public sealed class Snapshot {
+    public Dictionary<string,string> Directions {get;}=new();
+    public Dictionary<string,Assignment> Effects {get;}=new();
+    public List<string> VendorComponents {get;}=new();
     public DateTime StartedUtc {get;} = DateTime.UtcNow;
     public DateTime FinishedUtc {get;set;}
     public string OS {get;} = Environment.OSVersion.VersionString;
@@ -10,4 +14,5 @@ public sealed class Snapshot {
     public List<string> Problems {get;} = new();
     public void Add(Node node) => Nodes[node.Id]=node;
 }
+
 

@@ -1,0 +1,27 @@
+using System.Windows;
+using System.Windows.Controls;
+
+namespace AudioInspector;
+internal static class PipelineEvidenceTests {
+    public static void Run(){
+        for(int i=5;i<=12;i++){
+            if(EndpointEffects.BaseSlot(i)!=i || EndpointEffects.BaseSlot(i+8)!=i)throw new Exception("Incorrect composite mode key");
+        }
+        var snapshot=new Snapshot();
+        foreach(var flow in new[]{"Render","Capture"}){
+            snapshot.Add(new(flow,"Endpoint",flow+" device","Active","Test","fixture"));
+            snapshot.Directions[flow]=flow;
+        }
+        var canvas=new Canvas();var graph=new PipelineDiagram(canvas);
+        foreach(bool capture in new[]{false,true}){
+            graph.Live(snapshot,false,_=>{},capture);
+            var titles=canvas.Children.OfType<Border>().Select(b=>(b.Child as StackPanel)?.Children.OfType<TextBlock>().FirstOrDefault()?.Text).ToArray();
+            if(!titles.Contains((capture?"Capture":"Render")+" device") || titles.Contains((capture?"Render":"Capture")+" device"))
+                throw new Exception("Capture and render inventories crossed");
+        }
+        var sessionPanel=new ChannelPanel(true);
+        sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
+        if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))
+            throw new Exception("Session metering count was presented as a stream format");
+    }
+}

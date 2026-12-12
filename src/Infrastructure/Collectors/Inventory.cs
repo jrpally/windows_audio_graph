@@ -7,6 +7,7 @@ namespace AudioInspector;
 public static class Inventory {
     public static async Task<Snapshot> Read(CancellationToken cancellation){
         var result=new Snapshot();
+        var hosts=AudioHostModules.Inspect();
         using var process=new Process {StartInfo=new(Path.Combine(AppContext.BaseDirectory,"collector.exe")){
             RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8,UseShellExecute=false,CreateNoWindow=true}};
         process.Start();
@@ -20,14 +21,15 @@ public static class Inventory {
                 if(f[0]=="error"){result.Problems.Add(string.Join(" · ",f.Skip(1))); continue;}
                 if(f[0]=="endpoint"){
                     string state=f[4] switch {"1"=>"Active","2"=>"Disabled","4"=>"Absent","8"=>"Unplugged",_=>"Unknown"};
+                    result.Directions[f[1]]=f[3];
                     result.Add(new(f[1],"Endpoint",f[2],state,"IMMDevice",f[3]+" · "+f[1]));
-                    try { EndpointEffects.Read(result,f[1],f[3]); } catch(Exception e){result.Problems.Add(f[2]+" · "+e.Message);}
+                    try { EndpointEffects.Read(result,f[1],f[3],hosts); } catch(Exception e){result.Problems.Add(f[2]+" · "+e.Message);}
                 } else if(f[0]=="session"){
                     string session="session:"+f[2];
                     result.Add(new(session,"Session",f[4]+" session",f[4],"IAudioSessionControl2",f[2]));
                     result.Edges.Add(new(session,f[1],"Endpoint association"));
                     if(int.TryParse(f[3],out int pid)){
-                        string name=pid==0?"System / PID 0":"PID "+pid;
+                        string name=pid==0?"System sounds":"PID "+pid;
                         if(pid>0)try {using var p=Process.GetProcessById(pid);name=p.ProcessName+" · "+pid;}catch(ArgumentException){} catch(System.ComponentModel.Win32Exception){}
                         var key="pid:"+pid;
                         result.Add(new(key,"Process",name,"Observed","GetProcessId",f[5]));
@@ -37,7 +39,11 @@ public static class Inventory {
             }
             if(process.ExitCode!=0) result.Problems.Add("Collector exited with code "+process.ExitCode);
         } finally {if(!process.HasExited)process.Kill();}
+        try{EndpointEffects.IncludeRegistryEndpoints(result,hosts);}catch(Exception e){result.Problems.Add("Endpoint registry inventory · "+e.Message);}
+        try{VendorEvidence.Read(result);}catch(Exception e){result.VendorComponents.Add("Vendor inventory unknown · "+e.Message);}
         result.FinishedUtc=DateTime.UtcNow;
         return result;
     }
 }
+
+
