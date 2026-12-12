@@ -17,30 +17,18 @@ internal sealed class VendorPanel : Grid {
     }
 
     public void Show(VendorSample sample){
-        var state=sample.Radar.GetValueOrDefault(endpoint)??sample.Check(endpoint);
-        var lines=VendorEvidence.Lines(sample).ToList();
+        var lines=VendorEvidence.Lines(sample).Where(line=>sample.Related(endpoint,line)).ToList();
         if(sample.LastExportSections!=null && sample.Errors.Count==0){
-            lines.AddRange(sample.Sections.Except(sample.LastExportSections).Select(n=>"+ Since export · "+n));
-            lines.AddRange(sample.LastExportSections.Except(sample.Sections).Select(n=>"− Since export · "+n));
+            lines.AddRange(sample.Sections.Except(sample.LastExportSections).Where(n=>sample.Related(endpoint,n)).Select(n=>"+ Since export · "+n));
+            lines.AddRange(sample.LastExportSections.Except(sample.Sections).Where(n=>sample.Related(endpoint,n)).Select(n=>"− Since export · "+n));
         }
-        lines.AddRange(sample.Changes.Take(6).Select(c=>$"{c.TimeUtc:HH:mm:ss.fff} UTC · {c.Action} · {c.Section}"));
-        string signature=state+string.Join("\n",lines);
+        lines.AddRange(sample.Changes.Where(c=>sample.Related(endpoint,c.Section)).Take(6).Select(c=>$"{c.TimeUtc:HH:mm:ss.fff} UTC · {c.Action} · {c.Section}"));
+        Visibility=lines.Count==0?Visibility.Collapsed:Visibility.Visible;
+        string signature=string.Join("\n",lines);
         if(signature==last)return;
         last=signature;
         body.Children.Clear();
-        body.Children.Add(new TextBlock{Text="Vendor components (not in the audio flow)",Foreground=Brushes.White,FontWeight=FontWeights.Bold});
-        var indicators=new WrapPanel();
-        body.Children.Add(indicators);
-        void Light(string name,bool? value){
-            indicators.Children.Add(new TextBlock{
-                Text=$"● {name} · "+(value switch{true=>"Yes",false=>"No",_=>"Unknown"}),
-                Foreground=value switch{true=>Brushes.MediumSeaGreen,false=>Brushes.Salmon,_=>Brushes.LightGray},
-                Margin=new Thickness(0,6,16,6)
-            });
-        }
-        Light("DolbyDAXAPI running",state.Service);
-        Light("SOUND-RADAR",state.SoundRadar);
-        Light("REALTIME_HT",state.Realtime);
+        body.Children.Add(new TextBlock{Text="Related components · name matches only",Foreground=Brushes.White,FontWeight=FontWeights.Bold});
         foreach(var line in lines)body.Children.Add(new TextBlock{Text=line,Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap});
     }
 }

@@ -132,10 +132,7 @@ void describeEndpoint(Route& route,IMMDevice* device,IPropertyStore* props){
         route.spatial=active.empty()?L"Off":active.c_str();
         if(active.empty())return;
         if(active==L"{00000000-0000-0000-0000-000000000000}"){route.spatial=L"None";return;}
-        if(active==SpatialAudioFormatSubtype::DolbyAtmosForHeadphones())route.spatial=L"Dolby Atmos for Headphones";
-        else if(active==SpatialAudioFormatSubtype::DolbyAtmosForHomeTheater())route.spatial=L"Dolby Atmos for Home Theater";
-        else if(active==SpatialAudioFormatSubtype::WindowsSonic())route.spatial=L"Windows Sonic";
-        else if(active==SpatialAudioFormatSubtype::DolbyAtmosForSpeakers())route.spatial=L"Dolby Atmos for Speakers";
+        if(active==SpatialAudioFormatSubtype::WindowsSonic())route.spatial=L"Windows Sonic";
     }catch(const winrt::hresult_error& e){if(route.spatial.empty()){wchar_t error[24];swprintf_s(error,L"Unavailable 0x%08X",(unsigned)e.code().value);route.spatial=error;}}
 }
 void sizeMeter(Route& r){

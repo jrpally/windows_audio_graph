@@ -186,7 +186,7 @@ public sealed class Inspector : Window {
     void UpdateProblems(){
         if(current==null)return;
         var baseIssues=audioEvents.Status.StartsWith("ETW unavailable")?current.Problems.Append(audioEvents.Status):current.Problems;
-        var findings=baseIssues.Concat(current.Vendor.Findings).Concat(current.Diagnostics.Select(f=>$"{f.Severity} · {f.Rule} · {f.Device} · {f.Component} · {f.Evidence} · {f.NextCheck}")).Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
+        var findings=baseIssues.Concat(current.Diagnostics.Select(f=>$"{f.Severity} · {f.Rule} · {f.Device} · {f.Component} · {f.Evidence} · {f.NextCheck}")).Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
         if(issues.ItemsSource is not string[] last || !last.SequenceEqual(findings))issues.ItemsSource=findings;
     }
     void ShowDetails(Snapshot s){

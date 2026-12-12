@@ -5,33 +5,19 @@ namespace AudioInspector;
 
 public record ServiceReading(string Name,string State,uint? Pid);
 public record SectionChange(DateTime TimeUtc,string Action,string Section);
-public record RadarState(bool? Service,bool? SoundRadar,bool? Realtime){
-    public bool Missing=>Service==true && (SoundRadar==false || Realtime==false);
-}
-
 public sealed class VendorSample {
     public DateTime TimeUtc {get;}=DateTime.UtcNow;
     public List<string> Sections {get;}=[];
     public List<string> Errors {get;}=[];
     public List<ServiceReading> Services {get;}=[];
     public List<string> Processes {get;}=[];
-    public Dictionary<string,RadarState> Radar {get;}=new();
+    internal Dictionary<string,HashSet<string>> Matches {get;}=new();
+    internal bool Related(string endpoint,string value)=>Matches.TryGetValue(endpoint,out var tokens) && tokens.Any(t=>value.Contains(t,StringComparison.OrdinalIgnoreCase));
     public string[]? PreviousSections {get;set;}
     public string[]? LastExportSections {get;set;}
     public IEnumerable<string>? AddedSinceExport=>LastExportSections==null || Errors.Count>0?null:Sections.Except(LastExportSections);
     public IEnumerable<string>? RemovedSinceExport=>LastExportSections==null || Errors.Count>0?null:LastExportSections.Except(Sections);
     public List<SectionChange> Changes {get;set;}=[];
-    public IEnumerable<string> Findings=>Radar.Where(p=>p.Value.Missing)
-        .Select(p=>"RADAR-001: radar sections missing while the service runs · "+p.Key);
-
-    internal RadarState Check(string id){
-        var service=Services.FirstOrDefault(x=>x.Name.Equals("DolbyDAXAPI",StringComparison.OrdinalIgnoreCase));
-        bool? running=service?.State switch{"Running"=>true,null or "Unknown"=>null,_=>false};
-        bool? Present(Func<string,bool> match)=>Sections.Any(match)?true:Errors.Count==0?false:null;
-        var suffix=id[(id.LastIndexOf('.')+1)..];
-        return new(running,Present(n=>n.EndsWith("-SOUND-RADAR",StringComparison.OrdinalIgnoreCase)),
-            Present(n=>new[]{id,suffix,"{"+id+"}"}.Any(key=>System.IO.Path.GetFileName(n).Equals($"MAPPING-FILE-{key}_REALTIME_HT",StringComparison.OrdinalIgnoreCase))));
-    }
 }
 
 internal sealed class SectionHistory {

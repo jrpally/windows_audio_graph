@@ -47,7 +47,6 @@ internal static class GraphText {
                     Line($"DEVICE  {snapshot.Nodes[group.Key].Name} | {snapshot.Nodes[group.Key].State}");
                     Line(group.Key);
                     if(snapshot.Offload.TryGetValue(group.Key,out var capability))Line("Media offload: "+capability);
-                    if(snapshot.Vendor.Radar.TryGetValue(group.Key,out var radar))Line(radar.ToString());
                     Line("Windows audio engine (audiodg.exe) | host association unverified");
                 }
                 foreach(var box in group.OrderBy(b=>b.Y).ThenBy(b=>b.X)){
@@ -80,7 +79,7 @@ internal static class GraphText {
         Section("CAPTURE",capture,false);
         Line();
         Line("=== SYSTEM INVENTORY / FINDINGS ===");
-        foreach(var issue in snapshot.Problems.Concat(snapshot.Vendor.Findings))Line(issue);
+        foreach(var issue in snapshot.Problems)Line(issue);
         foreach(var finding in snapshot.Diagnostics)
             Line($"{finding.Severity} {finding.Rule} | {finding.Device} | {finding.Component} | {finding.Evidence} | {finding.NextCheck}");
         Line();

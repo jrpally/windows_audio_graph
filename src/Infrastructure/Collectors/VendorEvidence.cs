@@ -33,9 +33,7 @@ internal static class VendorEvidence {
                     var entry=Marshal.PtrToStructure<Entry>(buffer+offset);
                     if(entry.Name.Buffer==IntPtr.Zero)break;
                     string candidate=entry.Name.ToString();
-                    if(entry.Type.ToString()=="Section" && (candidate.StartsWith("MAPPING-FILE-",StringComparison.OrdinalIgnoreCase)
-                        || candidate.EndsWith("-SOUND-RADAR",StringComparison.OrdinalIgnoreCase)
-                        || patterns.Any(t=>candidate.Contains(t,StringComparison.OrdinalIgnoreCase))))
+                    if(entry.Type.ToString()=="Section" && patterns.Any(t=>candidate.Contains(t,StringComparison.OrdinalIgnoreCase)))
                         sample.Sections.Add(path+"\\"+candidate);
                 }
             }while(status==0x105); // STATUS_MORE_ENTRIES
@@ -44,15 +42,25 @@ internal static class VendorEvidence {
     }
     internal static void Read(Snapshot s){
         using var services=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
-        var tokens=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"Dolby","DAX3API"};
-        foreach(var file in s.Effects.Values.Select(a=>a.Dll).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)){
+        var tokens=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var id in s.Directions.Keys){
+            var suffix=id[(id.LastIndexOf('.')+1)..].Trim('{','}');
+            s.Vendor.Matches[id]=new(StringComparer.OrdinalIgnoreCase);
+            if(Guid.TryParse(suffix,out _))s.Vendor.Matches[id].Add(suffix);
+        }
+        foreach(var group in s.Effects.Values.Where(a=>a.Dll!=null).GroupBy(a=>a.Dll!,StringComparer.OrdinalIgnoreCase)){
+            var file=group.Key;
             try{
                 var company=FileVersionInfo.GetVersionInfo(file).CompanyName;
                 var token=company?.Split([' ', ',','.'],StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                if(token?.Length>=3 && !token.Equals("Microsoft",StringComparison.OrdinalIgnoreCase))tokens.Add(token);
+                if(token?.Length>=3 && !token.Equals("Microsoft",StringComparison.OrdinalIgnoreCase)){
+                    tokens.Add(token);
+                    foreach(var effect in group)
+                        if(s.Vendor.Matches.TryGetValue(effect.Endpoint,out var matches))matches.Add(token);
+                }
             }catch(System.IO.IOException){}catch(UnauthorizedAccessException){}
         }
-        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"DolbyDAXAPI"};
+        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int denied=0;
         if(services!=null)foreach(var key in services.GetSubKeyNames()){
             try{
@@ -60,7 +68,11 @@ internal static class VendorEvidence {
                 var image=svc?.GetValue("ImagePath") as string;
                 var type=svc?.GetValue("Type") as int?;
                 if(image!=null && (type.GetValueOrDefault()&0x30)!=0 && tokens.Any(t=>(key+" "+image).Contains(t,StringComparison.OrdinalIgnoreCase)))
+                {
                     names.Add(key);
+                    foreach(var match in s.Vendor.Matches.Values)
+                        if(match.Any(t=>(key+" "+image).Contains(t,StringComparison.OrdinalIgnoreCase)))match.Add(key);
+                }
             }catch(UnauthorizedAccessException){denied++;}catch(System.Security.SecurityException){denied++;}
         }
         if(denied>0)s.VendorComponents.Add($"Service coverage incomplete · {denied} registrations inaccessible");
@@ -82,13 +94,12 @@ internal static class VendorEvidence {
         var sample=new VendorSample();
         sample.Processes.AddRange(s.Vendor.Processes);
         foreach(var service in s.Vendor.Services)sample.Services.Add(ServiceProbe.Read(service.Name));
-        string[] patterns=s.Directions.Keys.Select(id=>id[(id.LastIndexOf('.')+1)..].Trim('{','}'))
-            .Where(id=>id.Length>=8).Concat(["Dolby","DAX3API"]).ToArray();
+        foreach(var pair in s.Vendor.Matches)sample.Matches[pair.Key]=pair.Value;
+        var patterns=sample.Matches.Values.SelectMany(t=>t).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if(patterns.Length==0)return sample;
         Sections(@"\BaseNamedObjects",sample,patterns);
         using var current=Process.GetCurrentProcess();
         if(current.SessionId!=0)Sections($@"\Sessions\{current.SessionId}\BaseNamedObjects",sample,patterns);
-        foreach(var (id,flow) in s.Directions)
-            if(flow=="Render")sample.Radar[id]=sample.Check(id);
         return sample;
     }
 }

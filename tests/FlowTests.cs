@@ -70,19 +70,19 @@ internal static class FlowTests {
         if(string.Join(" ",ChannelPanel.SessionNames(6,0))!="FL FR FC LFE BL BR" ||
             string.Join(" ",ChannelPanel.SessionNames(6,0x60f))!="FL FR FC LFE SL SR")throw new Exception("Channel order regression");
         var sample=new VendorSample();
-        sample.Services.Add(new("DolbyDAXAPI","Running",123));
-        sample.Radar["device"]=sample.Check("device");
-        if(!sample.Findings.Any())throw new Exception("Missing radar sections not detected");
+        sample.Matches["device"]=new(){"ExampleAudio"};
+        if(!sample.Related("device","ExampleAudioService") || sample.Related("other","ExampleAudioService"))
+            throw new Exception("Endpoint matching crossed devices");
         var history=new SectionHistory();
         history.Update(sample);
         history.Saved(sample);
         sample.Errors.Add("Access denied");
-        if(sample.Check("device").Missing)throw new Exception("Unknown mistaken for missing");
-        sample.Errors.Clear();
-        sample.Sections.AddRange(["TEST-SOUND-RADAR","MAPPING-FILE-{device}_REALTIME_HT"]);
         history.Update(sample);
-        if(sample.Check("device")!=new RadarState(true,true,true) || sample.Changes.Count!=2 ||
-            sample.AddedSinceExport?.Count()!=2)throw new Exception("Radar detection regression");
+        sample.Errors.Clear();
+        sample.Sections.AddRange(["ExampleAudio-State","ExampleAudio-Config"]);
+        history.Update(sample);
+        if(sample.Changes.Count!=2 ||
+            sample.AddedSinceExport?.Count()!=2)throw new Exception("Section history regression");
         sample.Sections.Clear();
         history.Update(sample);
         if(sample.Changes.Count!=4 || sample.Changes[0].Action!="Disappeared")throw new Exception("Removal diff missing");
