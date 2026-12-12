@@ -11,6 +11,8 @@ public sealed class Snapshot {
     public string OS {get;} = Environment.OSVersion.VersionString;
     public Dictionary<string,Node> Nodes {get;} = new();
     public List<Edge> Edges {get;} = new();
+    public Dictionary<string,LibraryInfo> Libraries {get;}=new();
+    public List<Finding> Diagnostics {get;}=new();
     public List<string> Problems {get;} = new();
     public void Add(Node node) => Nodes[node.Id]=node;
 }

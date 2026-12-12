@@ -174,6 +174,18 @@ internal static class PipelineEvidenceTests {
         var report=InspectorReport.Create(snapshot,"effect","",new Dictionary<string,Signal>());
         if(!report.Fields.Contains(new InspectorField("Audio path","Offload")) || !report.Checks.Any(f=>f.Label.Contains("Processing") && f.Value.Contains("Unknown")))
             throw new Exception("Effect inspector lost the offload path or overstated processing");
+        snapshot.Effects["effect"]=assignment with {Dll=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid()+".dll")};
+        EffectAudit.Run(snapshot);
+        if(!snapshot.Diagnostics.Any(f=>f.Rule=="APO-001"))throw new Exception("Missing library undetected");
+        if(!EffectAudit.Expected(snapshot,"Capture","sample apo").Contains("Render device"))throw new Exception("Wrong endpoint undetected");
+        if(!EffectAudit.Expected(snapshot,"Render","Sample APO").Contains("Offload"))throw new Exception("Offload assignment missing");
+        if(!AuditHistory.Compare(new Snapshot(),snapshot).Any(c=>c.Component.Contains("Sample APO")))throw new Exception("Added effect missing");
+        using var trace=new AudioEvents();
+        var audit=new AuditView();
+        audit.Update(snapshot,new(),trace);
+        audit.Measure(new Size(1000,600));
+        audit.Arrange(new Rect(0,0,1000,600));
+        audit.Update(snapshot,new(),trace);
         var sessionPanel=new ChannelPanel(true);
         sessionPanel.Update(new Signal("Playback",0,6,0,0,"Session meter channels","",[0,0,0,0,0,0]));
         if(!sessionPanel.Children.OfType<TextBlock>().First().Text.Contains("stream format unavailable"))

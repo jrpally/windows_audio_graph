@@ -26,7 +26,15 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
             checks.Add(new("1. Endpoint assignment",$"Configured in slot {effect.Slot} on this endpoint."));
             checks.Add(new("2. Host observation",effect.Runtime));
             checks.Add(new("3. Processing","Unknown · no correlated APO initialization or processing event."));
-            if(effect.Dll!=null)try{
+            if(snapshot.Libraries.TryGetValue(node.Id,out var library)){
+                fields.Add(new("File status",library.State));
+                fields.Add(new("Architecture",library.Architecture));
+                fields.Add(new("File version",library.Version));
+                fields.Add(new("Publisher metadata",library.Publisher));
+                fields.Add(new("Classes sharing DLL",effect.Dll==null?"Unknown":snapshot.Effects.Values.Where(a=>string.Equals(a.Dll,effect.Dll,StringComparison.OrdinalIgnoreCase)).Select(a=>a.Clsid).Distinct().Count().ToString()));
+                foreach(var finding in snapshot.Diagnostics.Where(f=>f.Id==node.Id))
+                    checks.Add(new(finding.Rule+" · "+finding.Severity,finding.Evidence+" "+finding.NextCheck));
+            }else if(effect.Dll!=null)try{
                 var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(effect.Dll);
                 fields.Add(new("File version",version.FileVersion??"Unknown"));
                 fields.Add(new("Publisher metadata",version.CompanyName??"Unknown"));

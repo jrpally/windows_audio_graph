@@ -71,6 +71,9 @@ public sealed class Inspector : Window {
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
         tabs.Items.Add(new TabItem{Header="Stream events",Content=streams});
+        var audit=new AuditView();
+        audit.Inspect+=id=>{if(current==null)return;selection=id;explanation=null;ShowDetails(current);OpenComponent();};
+        tabs.Items.Add(new TabItem{Header="Diagnostics",Content=audit});
         Closed+=(_,_)=>{stop.Cancel();audioEvents.Dispose();};
         Loaded+=async (_,_)=>{
             while(!stop.IsCancellationRequested){
@@ -89,8 +92,8 @@ public sealed class Inspector : Window {
                     if(!frozen){
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
                         if(!frozen && !stop.IsCancellationRequested){
-                            current=sample;Draw(sample);UpdateProblems();
-                            status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {sample.Problems.Count} findings";
+                            current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
+                            status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }
                     }
                 }catch(Exception e){if(!stop.IsCancellationRequested)status.Text="Collection interrupted · "+e.Message;}
@@ -152,7 +155,7 @@ public sealed class Inspector : Window {
     void UpdateProblems(){
         if(current==null)return;
         var baseIssues=audioEvents.Status.StartsWith("ETW unavailable")?current.Problems.Append(audioEvents.Status):current.Problems;
-        var findings=baseIssues.Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
+        var findings=baseIssues.Concat(current.Diagnostics.Select(f=>$"{f.Severity} · {f.Rule} · {f.Device} · {f.Component} · {f.Evidence} · {f.NextCheck}")).Concat(layout.FormatFindings).Concat(captureLayout.FormatFindings).ToArray();
         if(issues.ItemsSource is not string[] last || !last.SequenceEqual(findings))issues.ItemsSource=findings;
     }
     void ShowDetails(Snapshot s){

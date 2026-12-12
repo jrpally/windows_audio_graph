@@ -41,6 +41,7 @@ public static class Inventory {
         } finally {if(!process.HasExited)process.Kill();}
         try{EndpointEffects.IncludeRegistryEndpoints(result,hosts);}catch(Exception e){result.Problems.Add("Endpoint registry inventory · "+e.Message);}
         try{VendorEvidence.Read(result);}catch(Exception e){result.VendorComponents.Add("Vendor inventory unknown · "+e.Message);}
+        EffectAudit.Run(result);
         result.FinishedUtc=DateTime.UtcNow;
         return result;
     }
