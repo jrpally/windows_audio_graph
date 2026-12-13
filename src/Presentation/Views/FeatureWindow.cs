@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 namespace AudioInspector;
 
-internal sealed class FeatureWindow:Window {
+internal sealed class FeatureWindow:InspectorDialog {
     readonly StackPanel rows=new();
     readonly TextBox name=new(){Width=200,Margin=new Thickness(4),ToolTip="Feature name"};
     readonly ComboBox profiles=new(){Margin=new Thickness(4),MinWidth=160};
@@ -19,8 +19,8 @@ internal sealed class FeatureWindow:Window {
     sealed record Choice(Profile Profile,Feature Feature,string? Id,string Label){
         public override string ToString()=>Label;
     }
-    internal FeatureWindow(Window owner,bool verify){
-        Owner=owner;reverse=verify;Title=verify?"Verify feature":"Learn feature";
+    internal FeatureWindow(Window owner,bool verify):base(owner){
+        reverse=verify;Title=verify?"Verify feature":"Learn feature";
         Width=880;Height=620;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var panel=new DockPanel{Background=Brushes.Black,Margin=new Thickness(10)};
         Background=Brushes.Black;Content=panel;
@@ -114,7 +114,7 @@ internal sealed class FeatureWindow:Window {
             proposed=FeatureLearning.Preview(original==null?null:Profiles.Parse(original),name.Text,
                 choices.Where(c=>c.Box.IsChecked==true).Select(c=>c.Need),first!.Directions.Keys,glob.IsChecked==true);
             var text=new TextBox{Text=proposed,IsReadOnly=true,Background=Brushes.Black,Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            new Window{Owner=this,Title="Review claimed feature · "+path,Width=760,Height=540,Content=text,WindowStartupLocation=WindowStartupLocation.CenterOwner}.ShowDialog();
+            new InspectorDialog(this){Title="Review claimed feature · "+path,Width=760,Height=540,Content=text,WindowStartupLocation=WindowStartupLocation.CenterOwner}.ShowDialog();
             save.IsEnabled=true;
             message.Text="Review complete. Save profile writes only the displayed profile file.";
         }catch(Exception e){message.Text=e.Message;}

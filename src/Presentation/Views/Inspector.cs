@@ -20,15 +20,11 @@ public sealed class Inspector : Window {
     Snapshot? current;
     bool frozen, example, includeInactive;
     string? selection,explanation;
-    Window? componentWindow;
+
     readonly ComponentInspector componentText=new();
     void OpenComponent(){
         componentText.ShowReport(InspectorReport.Create(current,selection,details.Text,signals));
-        if(componentWindow==null){
-            componentWindow=new Window{Title="Component details",Owner=this,Width=740,Height=540,MinWidth=480,MinHeight=340,Content=componentText,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
-            componentWindow.Closed+=(_,_)=>{componentWindow!.Content=null;componentWindow=null;};
-            componentWindow.Show();
-        }else componentWindow.Activate();
+        InspectorDialog.Present(this,DetailKind.Component,"Component details",componentText,740,540);
     }
     internal Inspector(IRouteSource source){
         layout=new PipelineDiagram(graph,audioEvents);

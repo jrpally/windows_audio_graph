@@ -120,7 +120,8 @@ internal sealed class AuditView : DockPanel {
             var box=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 Background=Brushes.Black,Foreground=Brushes.White,Padding=new Thickness(16),FontSize=15,
                 Text=$"{entry.Summary}\n\n{entry.TimeUtc:yyyy-MM-dd HH:mm:ss.fff} UTC\n{entry.Device}\n{entry.Component}\n\n{entry.Property}\nBefore: {entry.Before}\nAfter: {entry.After}\n\n{entry.Details}"};
-            new Window{Title="Event details",Owner=Window.GetWindow(this),Content=box,Width=680,Height=510,WindowStartupLocation=WindowStartupLocation.CenterOwner}.Show();
+            if(Window.GetWindow(this) is Window owner)
+                InspectorDialog.Present(owner,DetailKind.Event,"Event details",box,680,510);
             return;
         }
         string? id=selected switch{DeviceRow d=>d.Id,EffectRow e=>e.Id,Finding f=>f.Id,RouteRow r=>r.Id,_=>null};
@@ -266,6 +267,6 @@ internal sealed class AuditView : DockPanel {
             SnapshotExport.Save(dialog.FileName,json);
             ReportSaved?.Invoke(exported);
         }
-        catch(Exception e){MessageBox.Show(e.Message,"Report export failed");}
+        catch(Exception e){MessageBox.Show(Window.GetWindow(this),e.Message,"Report export failed");}
     }
 }

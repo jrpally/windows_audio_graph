@@ -151,7 +151,7 @@ internal sealed class ComponentInspector : DockPanel {
         var pin=new Button{Content="Set comparison baseline",Padding=new Thickness(10,4,10,4)};
         pin.Click+=(_,_)=>{baseline=current;RefreshCompare();tabs.SelectedItem=compare;};
         var copy=new Button{Content="Copy report",Padding=pin.Padding,Margin=new Thickness(8,0,0,0)};
-        copy.Click+=(_,_)=>{if(current!=null)try{Clipboard.SetText(current.CopyText());}catch(System.Runtime.InteropServices.ExternalException){MessageBox.Show("The clipboard is busy. Try Copy report again.");}};
+        copy.Click+=(_,_)=>{if(current!=null)try{Clipboard.SetText(current.CopyText());}catch(System.Runtime.InteropServices.ExternalException){MessageBox.Show(Window.GetWindow(this),"The clipboard is busy. Try Copy report again.");}};
         actions.Children.Add(pin);actions.Children.Add(copy);SetDock(actions,Dock.Bottom);Children.Add(actions);
         foreach(var tab in new[]{overview,checks,evidence,compare})tabs.Items.Add(tab);
         Children.Add(tabs);

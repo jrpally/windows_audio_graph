@@ -19,6 +19,6 @@ internal static class Program {
             SnapshotExport.Write(args[1],snapshot,frame,args[0]=="--graph-text");
             return 0;
         }
-        return new Application().Run(new Inspector(new NativeRouteSource()));
+        return new Application{ShutdownMode=ShutdownMode.OnMainWindowClose}.Run(new Inspector(new NativeRouteSource()));
     }
 }

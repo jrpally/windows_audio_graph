@@ -28,7 +28,7 @@ internal sealed class HostHandles {
         if(partial&&Rows.Length>0)Preview="Partial coverage · "+Preview;
     }
 
-    internal void Open(Window? owner){
+    internal void Open(Window owner){
         var panel=new DockPanel{Margin=new Thickness(14)};
         var info=new TextBlock{Foreground=Brushes.LightSteelBlue,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,10),
             Text=$"Windows audio engine · snapshot {sampled:HH:mm:ss} UTC\nThese objects are held by audio host processes across the system. Ownership cannot establish which device or stream used them.\n"+Coverage};
@@ -43,7 +43,6 @@ internal sealed class HostHandles {
         }
         search.TextChanged+=(_,_)=>Filter();
         Filter();
-        new Window{Owner=owner,Title="audiodg.exe | Named handles · search by PID, type, name or holder",Background=Brushes.Black,
-            Content=panel,Width=820,Height=550,WindowStartupLocation=WindowStartupLocation.CenterOwner}.Show();
+        InspectorDialog.Present(owner,DetailKind.Handles,"audiodg.exe | Named handles · search by PID, type, name or holder",panel,820,550);
     }
 }
