@@ -65,6 +65,8 @@ internal static class FlowTests {
                 throw new Exception("Missing explanation for "+node.Kind);
         }
         diagram.Live(s,false,_=>{});
+        if(diagram.Diagram.Boxes.Any(b=>b.Title=="Inactive session"))throw new Exception("Stale inactive card");
+        diagram.Live(s,true,_=>{});
         signals["session:test"]=Sample("Playback",0.5);
         diagram.SignalFrame(signals);
         double stereoTop=diagram.Diagram.Boxes.First(b=>b.Title=="SFX").Y;

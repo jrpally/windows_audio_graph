@@ -17,7 +17,7 @@ Use Windows x64, the .NET 10 SDK with desktop components, and Visual Studio or B
 & ".\bin\Release\net10.0-windows\AudioInspector.exe"
 ```
 
-The build produces a WPF application and its C++20 collector. Keep collector.exe beside AudioInspector.exe. The app samples live peak levels approximately every 250 ms and refreshes route discovery approximately every two seconds.
+The build produces a WPF application and its C++20 collector. Keep collector.exe beside AudioInspector.exe. The app samples live peak levels approximately every 250 ms and refreshes route discovery approximately every 500 ms plus collection time. Session state changes update the graph independently of the full inventory. Inactive and expired sessions are hidden by default. A silent active session stays visible.
 
 ## Reading the graph
 
@@ -86,12 +86,12 @@ Select **Fit graph** to see the complete path, or enable **Pan (drag)** to grab 
 
 ### AI diagnostic export
 
-Use **Export AI JSON** to capture the displayed render and capture diagrams before the save dialog opens. Enable **Include inactive endpoints** for additional graph columns. The inventory includes discovered devices even when hidden. The QA section includes the current lookup, baseline and sampled history when available.
+Use **Export AI JSON** to capture the displayed render and capture diagrams before the save dialog opens. Enable **Include inactive endpoints and sessions** for additional graph columns. The inventory includes discovered devices even when hidden. The QA section includes the current lookup, baseline and sampled history when available.
 
 For an unattended inventory with one meter frame, run `AudioInspector.exe --diagnose AudioGraph-AI.json`. The existing `--snapshot` command skips meter acquisition. CLI exports have no interactive QA history.
 
 GraphAudio/1.0 uses graph-local From/To IDs, with InventoryIds linking boxes to top-level Nodes and Effects. MeterId identifies the source of the reading, not an inline probe. ETW fields can be unavailable. Compare timestamps before attributing a reading to a route. Reference examples are marked synthetic. Reports contain local paths, application names and device identifiers.
-Use **Export Graph (.txt)** for a readable UTF-8 snapshot of both complete diagrams, including offscreen stages. Enable **Include inactive endpoints** to include disconnected devices. For unattended text export including inactive endpoints, run `AudioInspector.exe --graph-text AudioGraph.txt`.
+Use **Export Graph (.txt)** for a readable UTF-8 snapshot of both complete diagrams, including offscreen stages. Enable **Include inactive endpoints and sessions** to include disconnected devices. For unattended text export including inactive endpoints, run `AudioInspector.exe --graph-text AudioGraph.txt`.
 
 ### Graph and component diagnostics
 

@@ -24,7 +24,7 @@ internal sealed class LiveRoutes : ScrollViewer {
         catch(Exception e) when(e is ArgumentException or System.ComponentModel.Win32Exception or InvalidOperationException){name="PID "+pid;}
         return names[pid]=name;
     }
-    internal void Paint(RouteFrame sample){
+    internal void Paint(RouteFrame sample,bool includeInactive=false){
         if(sample.RefreshOwners)names.Clear();
         var frame=sample.Routes;
         var gaps=sample.Gaps;
@@ -32,6 +32,7 @@ internal sealed class LiveRoutes : ScrollViewer {
         var levels=new Dictionary<string,Signal>();
         foreach(var f in frame){
             bool aggregate=f.SessionId.Length==0;
+            if(!aggregate&&!includeInactive&&f.State is ("Inactive" or "Expired"))continue;
             string key=f.EndpointId+"\t"+f.SessionId;
             seen.Add(key);
             if(!cards.TryGetValue(key,out var card)){

@@ -26,6 +26,15 @@ internal static class SessionTests {
             var second=Session("second",samePid?"22132":"22133");
             SessionEvidence.Supplement(s,new([first,first],[],true));
             if(s.Nodes.Values.Count(n=>n.Kind=="Session")!=1)throw new Exception("Invented a session for a second browser process");
+            var idle=first with{State="Inactive"};
+            if(!SessionEvidence.Reconcile(s,new([idle],[],false))||s.Nodes["session:first"].State!="Inactive"||
+                SessionEvidence.Reconcile(s,new([idle],[],false))||!SessionEvidence.Reconcile(s,new([first],[],false)))
+                throw new Exception("Live session state transition missed");
+            var endpoint=first with{SessionId=""};
+            if(SessionEvidence.Reconcile(s,new([endpoint],["partial"],true))||
+                !SessionEvidence.Reconcile(s,new([endpoint],[],true))||s.Nodes["session:first"].State!="Expired")
+                throw new Exception("Unexpected missing session behavior");
+            SessionEvidence.Reconcile(s,new([first],[],true));
             if(!ChromeIndicators.Playing("Test - YouTube - Audio playing")||
                 ChromeIndicators.Playing("Test - Audio muted")||ChromeIndicators.Playing("Audio playing tutorial"))
                 throw new Exception("Incorrect Chrome speaker detection");

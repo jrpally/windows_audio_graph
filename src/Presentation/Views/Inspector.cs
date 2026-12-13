@@ -68,7 +68,7 @@ public sealed class Inspector : Window {
         };
         var preview=new CheckBox{Content="Reference example",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         preview.Checked+=(_,_)=>{example=true;Draw(current??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??new Snapshot());};bar.Children.Add(preview);
-        var all=new CheckBox{Content="Include inactive endpoints",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
+        var all=new CheckBox{Content="Include inactive endpoints and sessions",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
         all.Checked+=(_,_)=>{includeInactive=true;Draw(current??new Snapshot());};all.Unchecked+=(_,_)=>{includeInactive=false;Draw(current??new Snapshot());};bar.Children.Add(all);
         var trace=new CheckBox{Content="Enable ETW",ToolTip="Audio tracing requires elevation. Start before opening the stream.",Foreground=Brushes.White,Margin=new Thickness(8)};
         trace.Checked+=(_,_)=>{audioEvents.Start();trace.ToolTip="Requires elevation. "+audioEvents.Status;};
@@ -134,9 +134,13 @@ public sealed class Inspector : Window {
                             if(wake.CurrentCount==0)wake.Release();
                         }
                         if(!frozen){
-                            if(frame.RefreshOwners && current!=null && frame.Routes.Any(r=>r.State=="Active"&&r.SessionId.Length>0&&!current.Nodes.ContainsKey("session:"+r.SessionId)) && wake.CurrentCount==0)wake.Release();
+
                             latestFrame=frame;
-                            live.Paint(frame);
+                            live.Paint(frame,includeInactive);
+                            if(current!=null&&SessionEvidence.Reconcile(current,frame,audit.SessionChanged)){
+                                Draw(current);
+                                if(wake.CurrentCount==0)wake.Release();
+                            }
                         }
                     }
                 }
@@ -151,7 +155,7 @@ public sealed class Inspector : Window {
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
                         if(!frozen && !stop.IsCancellationRequested){
                             if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2)){
-                                if(latestFrame!=null)SessionEvidence.Supplement(sample,latestFrame);
+                                if(latestFrame!=null)SessionEvidence.Reconcile(sample,latestFrame);
                                 Relations.Playback(sample,signals);
                             }
                             Relations.SinceExport(sample,sections.Paths);

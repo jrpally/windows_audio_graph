@@ -326,7 +326,7 @@ void monitor(){
         ok(devices->RegisterEndpointNotificationCallback(observer.Get()),L"Endpoint notifications");
     std::vector<Route> routes;
     for(unsigned tick=0;;++tick){
-        if(observer->flush() || tick%8==0)routes=discoverRoutes();
+        if(observer->flush() || tick%2==0)routes=discoverRoutes();
         for(auto& route:routes){
             float peak{};auto hr=route.meter?route.meter->GetPeakValue(&peak):route.meterStatus;
             wchar_t code[16];swprintf_s(code,L"0x%08X",(unsigned)hr);

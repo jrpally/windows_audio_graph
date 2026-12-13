@@ -273,7 +273,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             var policy=Enhancements.Guidance(s,endpoint.Id);
             context=(capture?"Capture device: ":"Playback device: ")+endpoint.Name+"\n"+policy;
             var attached=s.Edges.Where(e=>e.To==endpoint.Id).Select(e=>s.Nodes[e.From]).ToArray();
-            var sessions=attached.Where(n=>n.Kind=="Session").ToArray();
+            var sessions=attached.Where(n=>n.Kind=="Session"&&(all||n.State is not ("Inactive" or "Expired"))).ToArray();
             var effects=s.Effects.Where(p=>p.Value.Endpoint==endpoint.Id).ToArray();
             bool keyword=effects.Any(p=>p.Value.PathType=="Keyword");
             string capability=s.Offload.GetValueOrDefault(endpoint.Id)??"unknown (no device query)";

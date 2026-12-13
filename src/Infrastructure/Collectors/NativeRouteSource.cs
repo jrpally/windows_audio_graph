@@ -31,10 +31,10 @@ internal sealed class NativeRouteSource : IRouteSource {
                         else gaps.Add("Malformed route sample");
                         break;
                     case "frame":
-                        yield return new RouteFrame(routes.ToArray(),gaps.ToArray(),tick%8==0,notices.ToArray());
+                        yield return new RouteFrame(routes.ToArray(),gaps.ToArray(),tick%2==0,notices.ToArray());
                         notices.Clear();
                         routes.Clear();
-                        if(++tick%8==0)gaps.Clear();
+                        if(++tick%2==0)gaps.Clear();
                         break;
                 }
             }

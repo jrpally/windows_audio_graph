@@ -135,6 +135,14 @@ internal sealed class AuditView : DockPanel {
 
     internal record DeviceRow(string Device,string State,string Direction,string SKU,int Effects,string Specs,string Id);
     internal void ShowTimeline()=>pages.SelectedItem=pages.Items.OfType<TabItem>().Single(t=>t.Content==timeline);
+    internal void SessionChanged(string id,string endpoint,string before,string after){
+        var device=latest?.Nodes.GetValueOrDefault(endpoint)?.Name??endpoint;
+        var owner=latest?.Edges.FirstOrDefault(e=>e.To==id)?.From;
+        var app=owner==null?"Audio session":latest?.Nodes.GetValueOrDefault(owner)?.Name??owner;
+        history.Insert(0,new(DateTime.UtcNow,device,app,"Session "+after.ToLowerInvariant(),before,after,id));
+        Trim();
+        Refresh();
+    }
     internal void Register(EndpointNotice[] notices){
         foreach(var n in notices){
             var name=latest?.Nodes.GetValueOrDefault(n.Id)?.Name??(n.Id.Length==0?"No default device":n.Id);

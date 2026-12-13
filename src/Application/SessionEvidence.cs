@@ -1,6 +1,40 @@
 namespace AudioInspector;
 
 internal static class SessionEvidence {
+    internal static bool Reconcile(Snapshot s,RouteFrame frame,Action<string,string,string,string>? notify=null){
+        var seen=new HashSet<string>();
+        var endpoints=new HashSet<string>();
+        bool changed=false;
+        void Update(string id,string endpoint,string state){
+            var node=s.Nodes[id];
+            if(node.State==state)return;
+            s.Add(node with{State=state,Name=state+" session"});
+            changed=true;
+            notify?.Invoke(id,endpoint,node.State,state);
+        }
+        var added=frame.Routes.Where(r=>r.State=="Active"&&r.SessionId.Length>0&&!s.Nodes.ContainsKey("session:"+r.SessionId))
+            .Select(r=>"session:"+r.SessionId).ToHashSet();
+        if(added.Count>0)Supplement(s,frame);
+        foreach(var route in frame.Routes){
+            if(route.SessionId.Length==0){endpoints.Add(route.EndpointId);continue;}
+            string id="session:"+route.SessionId;
+            seen.Add(id);
+            if(!s.Directions.ContainsKey(route.EndpointId))continue;
+            if(added.Remove(id)){
+                changed=true;
+                notify?.Invoke(id,route.EndpointId,"Unobserved","Active");
+            }else if(s.Nodes.ContainsKey(id)){
+                if(route.State is "Active" or "Inactive" or "Expired")Update(id,route.EndpointId,route.State);
+            }
+        }
+        if(frame.Gaps.Count==0)
+            foreach(var edge in s.Edges)
+                if(endpoints.Contains(edge.To)&&edge.From.StartsWith("session:")&&!seen.Contains(edge.From)
+                    &&s.Nodes.TryGetValue(edge.From,out var n)&&n.State=="Active")
+                    Update(edge.From,edge.To,"Expired");
+        return changed;
+    }
+
     internal static void Supplement(Snapshot s,RouteFrame frame){
         foreach(var route in frame.Routes){
             if(route.SessionId.Length==0||route.State!="Active"||!s.Directions.ContainsKey(route.EndpointId))continue;
