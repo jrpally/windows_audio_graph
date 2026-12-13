@@ -122,6 +122,17 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
         }
         if(snapshot!=null && node!=null){
             string? endpoint=snapshot.Effects.GetValueOrDefault(node.Id)?.Endpoint;
+            if(node.Kind=="Process"){
+                var description=SessionEvidence.Describe(snapshot,node.Id);
+                fields.Add(new("Windows audio sessions",description));
+                summary.Add(new("Source visibility",description));
+            }
+            if(node.Kind=="Session"){
+                var association=snapshot.Edges.FirstOrDefault(e=>e.To==node.Id&&e.From.StartsWith("pid:"));
+                fields.Add(new("PID attribution",association?.Relation??"Unknown · no process association"));
+                fields.Add(new("Source visibility","This meter covers the entire Windows session. Multiple tabs or streams can share one meter."));
+                technical.Add(new("Session instance ID",node.Evidence));
+            }
             string? deviceId=node.Kind=="Endpoint"?node.Id:endpoint??snapshot.Edges.FirstOrDefault(e=>e.From==node.Id&&e.Relation=="Endpoint association")?.To;
             if(deviceId!=null){
                 var guidance=Enhancements.Guidance(snapshot,deviceId);

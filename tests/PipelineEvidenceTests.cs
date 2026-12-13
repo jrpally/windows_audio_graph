@@ -8,6 +8,7 @@ internal static class PipelineEvidenceTests {
 
     public static void Run(){
         FeatureTests.Run();
+        SessionTests.Run();
 
         for(int i=5;i<=12;i++){
             if(EndpointEffects.BaseSlot(i)!=i || EndpointEffects.BaseSlot(i+8)!=i)throw new Exception("Incorrect composite mode key");

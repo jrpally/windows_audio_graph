@@ -115,6 +115,7 @@ public sealed class Inspector : Window {
         var eventLog=new Button{Content="Event history",Padding=freeze.Padding};
         bar.Children.Add(eventLog);
         eventLog.Click+=(_,_)=>{tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>t.Content==audit);audit.ShowTimeline();};
+        RouteFrame? latestFrame=null;
         var wake=new SemaphoreSlim(0,1);
         Closed+=(_,_)=>{stop.Cancel();traffic.Dispose();audioEvents.Dispose();};
         Loaded+=async (_,_)=>{
@@ -125,10 +126,14 @@ public sealed class Inspector : Window {
                             audit.Register(notices);
                             if(wake.CurrentCount==0)wake.Release();
                         }
-                        if(!frozen)live.Paint(frame);
+                        if(!frozen){
+                            if(frame.RefreshOwners && current!=null && frame.Routes.Any(r=>r.State=="Active"&&r.SessionId.Length>0&&!current.Nodes.ContainsKey("session:"+r.SessionId)) && wake.CurrentCount==0)wake.Release();
+                            latestFrame=frame;
+                            live.Paint(frame);
+                        }
                     }
                 }
-                catch(Exception e){if(!stop.IsCancellationRequested)live.Disconnected(e.Message);}
+                catch(Exception e){latestFrame=null;if(!stop.IsCancellationRequested)live.Disconnected(e.Message);}
                 try{await Task.Delay(1500,stop.Token);}catch(OperationCanceledException){break;}
             }
         };
@@ -138,7 +143,10 @@ public sealed class Inspector : Window {
                     if(!frozen){
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
                         if(!frozen && !stop.IsCancellationRequested){
-                            if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2))Relations.Playback(sample,signals);
+                            if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2)){
+                                if(latestFrame!=null)SessionEvidence.Supplement(sample,latestFrame);
+                                Relations.Playback(sample,signals);
+                            }
                             Relations.SinceExport(sample,sections.Paths);
                             traffic.Update(sample.Vendor);sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";

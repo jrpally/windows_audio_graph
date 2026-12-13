@@ -1,0 +1,27 @@
+using System.Windows.Controls;
+
+namespace AudioInspector;
+internal static class SessionTests {
+    internal static void Run(){
+        foreach(bool samePid in new[]{true,false}){
+            var s=new Snapshot();
+            s.Directions["speaker"]="Render";
+            s.Add(new("speaker","Endpoint","Speakers","Active","Test",""));
+            foreach(int pid in new[]{22132,22133})
+                s.Vendor.Tree.Add(new(pid,1,1,"chrome.exe",null,null,null,false));
+            RouteSample Session(string instance,string pid)=>new("speaker","Speakers",instance,pid,"Active","Session","OK",new("Playback",0.5,2,3,48000,"Test","None",[0.5,0.2]));
+            var first=Session("first","22132");
+            var second=Session("second",samePid?"22132":"22133");
+            SessionEvidence.Supplement(s,new([first,first],[],true));
+            if(s.Nodes.Values.Count(n=>n.Kind=="Session")!=1)throw new Exception("Invented a session for a second browser process");
+            SessionEvidence.Supplement(s,new([first,second],[],true));
+            var canvas=new Canvas();
+            var graph=new PipelineDiagram(canvas);
+            graph.Live(s,false,_=>{});
+            var cards=canvas.Children.OfType<Border>().Where(b=>b.Tag is string k&&k.StartsWith("process:session:")).ToArray();
+            if(cards.Length!=2||Canvas.GetLeft(cards[0])==Canvas.GetLeft(cards[1])||
+                s.Nodes.Values.Count(n=>n.Kind=="Process")!=(samePid?1:2))throw new Exception("Browser session lanes merged");
+            if(!SessionEvidence.Describe(s,"pid:22132").StartsWith(samePid?"2 active":"1 active"))throw new Exception("Incorrect session count");
+        }
+    }
+}

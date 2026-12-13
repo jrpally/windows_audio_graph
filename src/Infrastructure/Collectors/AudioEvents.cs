@@ -13,6 +13,9 @@ internal sealed class AudioEvents : IDisposable {
         lock(gate)return observed.SelectMany(pair=>pair.Value.Values.Select(f=>$"{pair.Key}\nStream {f.Stream} · {f.Channels} channels · {(f.Rate>0?f.Rate+" Hz":"rate unknown")}\nMode {Display(f.Mode)} · sharing {Display(f.Share)} · offload {Display(f.Offload)} · source codec {Display(f.Codec)}")).Prepend(Status).ToArray();
     }
     static string Display(string v)=>v.Length==0?"unknown (field absent)":v;
+    internal int ObservedCount(string instance){
+        lock(gate)return observed.GetValueOrDefault(instance)?.Count??0;
+    }
     public StreamFacts? Find(string instance){
         lock(gate)return observed.TryGetValue(instance,out var streams)&&streams.Count==1?streams.Values.First():null;
     }

@@ -384,7 +384,10 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     string pid=owner?.From.StartsWith("pid:")==true?"PID "+owner.From[4..]:"Session owner";
                     string process=owner?.From.StartsWith("pid:")==true && app.EndsWith(" · "+owner.From[4..])?app.Split(" · ")[0]:app;
                     Card(px,procY,lane-18,process,pid,Gray,()=>select(owner?.From??session.Id),key:"process:"+session.Id,inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
-                    Card(px,sessionY,230,session.Name,"Session association",Blue,()=>select(session.Id),key:"meter:"+session.Id,inventoryIds:[session.Id]);
+                    int observed=events?.ObservedCount(session.Id[8..])??0;
+                    bool shared=owner?.Relation.Contains("shared",StringComparison.OrdinalIgnoreCase)==true;
+                    string association=shared?"Multiple processes · initial PID":observed>0?$"{observed} ETW stream IDs":"Windows session · sources unknown";
+                    Card(px,sessionY,lane-18,session.Name,association,Blue,()=>select(session.Id),key:"meter:"+session.Id,inventoryIds:[session.Id]);
                     map.Port(entry,new Point(px,sessionY));
                     map.Port(sessionPort,new Point(px,sessionY));
                     Meter(session,px,sessionY,true);

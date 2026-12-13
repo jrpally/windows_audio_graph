@@ -149,3 +149,7 @@ Trace providers can emit system-wide metadata. Only bounded pending metadata is 
 Look at Mix and the endpoint card on either graph. Select the endpoint for SFX, MFX and EFX assignments by path, slot, form, configured modes and module observation. In Diagnostics, select the device and choose Expected enhancements (Any, Enabled or Disabled). This compares a test expectation without changing Windows. Use Enabled for shared-mode effect testing and Disabled for an effects-off baseline. FX-001 flags configured software effects when the setting is disabled.
 
 The inspector reads PKEY_AudioEndpoint_Disable_SysFx (0 enabled, 1 disabled). When absent, a matching FxProperties DWORD can supply a labeled registry fallback. Missing or unreadable evidence stays unknown. This endpoint setting does not establish individual effect execution, hardware DSP state, or an exclusive stream path.
+
+### Multiple browser sources
+
+The graph draws one lane per Windows session instance. A single PID can have multiple lanes. Multiple tabs can also share one audio service and one session. Click a process to check the session count and a session to inspect its instance ID. Where available, the ETW stream ID count is evidence of streams, not a tab count. The live meter feed supplements active sessions missing from the inventory. No lane is created solely because another process has the same name.
