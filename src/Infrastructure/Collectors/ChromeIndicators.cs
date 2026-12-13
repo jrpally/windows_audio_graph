@@ -4,7 +4,10 @@ using System.Text;
 
 namespace AudioInspector;
 
-public record ChromeWindow(long Handle,int BrowserPid,int[] PlayingPositions,string Status);
+public record ChromeWindow(long Handle,int BrowserPid,int[] PlayingPositions,string Status){
+    [System.Text.Json.Serialization.JsonIgnore] public string WindowTitle {get;init;}="";
+    [System.Text.Json.Serialization.JsonIgnore] public Dictionary<int,string> TabTitles {get;init;}=new();
+}
 
 internal static class ChromeIndicators {
     delegate bool Visit(nint hwnd,nint data);
@@ -13,10 +16,11 @@ internal static class ChromeIndicators {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(nint hwnd,out int pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(nint hwnd,StringBuilder name,int size);
     static int busy;
-    internal static bool Playing(string label)=>label.Split(" - ").Skip(1).Any(part=>
-        part is "Audio playing" or "Reproduciendo audio" or "Audio en reproducción");
+    static readonly string[] Markers=["Audio playing","Reproduciendo audio","Audio en reproducción"];
+    internal static bool Playing(string label)=>label.Split(" - ").Skip(1).Any(part=>Markers.Contains(part));
+    internal static string Title(string label)=>string.Join(" - ",label.Split(" - ").TakeWhile((part,i)=>i==0||!Markers.Contains(part))).Trim();
 
-    // Walk browser controls only. Never descend into a page or retain its title.
+    // Read browser controls only. Never descend into web content.
     static IEnumerable<AutomationElement> Tabs(AutomationElement root,int depth=0){
         if(depth>12)yield break;
         foreach(AutomationElement element in root.FindAll(TreeScope.Children,Condition.TrueCondition)){
@@ -53,11 +57,16 @@ internal static class ChromeIndicators {
             if(root.Current.ProcessId!=window.BrowserPid)return window;
             int index=0;
             var positions=new List<int>();
+            var titles=new Dictionary<int,string>();
+            var caption=root.Current.Name;
             foreach(var tab in Tabs(root)){
                 index++;
-                if(Playing(tab.Current.Name))positions.Add(index);
+                string label=tab.Current.Name;
+                if(!Playing(label))continue;
+                positions.Add(index);
+                titles[index]=Title(label);
             }
-            return window with {PlayingPositions=positions.ToArray(),Status=index==0?"indicator unavailable":
+            return window with {WindowTitle=caption,TabTitles=titles,PlayingPositions=positions.ToArray(),Status=index==0?"indicator unavailable":
                 positions.Count==0?"no recognized audio indicator":"audio indicator observed"};
         }catch(Exception){return window;}
     }

@@ -41,8 +41,13 @@ internal static class SessionTests {
             s.Vendor.Tree.Add(new(15420,1,1,"Microsoft.Media.Player.exe",null,null,null,false));
             var player=Session("player","15420");
             SessionEvidence.Supplement(s,new([first,player],[],true));
-            s.ChromeWindows=[new(123,900,[],"unknown"),new(456,900,[4,5],"observed")];
+            s.ChromeWindows=[new(123,900,[],"unknown"),new(456,900,[4,5],"observed"){WindowTitle="Private window",TabTitles=new(){[4]=ChromeIndicators.Title("First video - YouTube - Audio playing"),[5]="Second video"}}];
             diagram.Live(s,false,_=>{});
+            var labels=BrowserCards().Select(b=>((TextBlock)((StackPanel)b.Child).Children[0]).Text).ToArray();
+            if(!labels.SequenceEqual(new[]{"First video - YouTube","Second video"})||
+                System.Text.Json.JsonSerializer.Serialize(s.ChromeWindows).Contains("Private window")||
+                System.Text.Json.JsonSerializer.Serialize(diagram.Export()).Contains("First video"))
+                throw new Exception("Chrome captions missing or exported");
             var lane=view.Children.OfType<Border>().Single(b=>b.Tag is string k&&k.StartsWith("process:session:")&&k.EndsWith("first"));
             if(BrowserCards().Length!=2||BrowserCards().Any(b=>Canvas.GetLeft(b)<Canvas.GetLeft(lane)||
                 Canvas.GetLeft(b)+b.Width>Canvas.GetLeft(lane)+lane.Width||Canvas.GetTop(b)+b.Height>Canvas.GetTop(lane)))

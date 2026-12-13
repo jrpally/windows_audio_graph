@@ -204,6 +204,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
 
     int BrowserRows(Snapshot s,double center,int top){
         const string hint="Chrome can mix several tabs into one Windows session. The Windows meter belongs to the whole session. Individual tab routing is unverified. Indicators may linger briefly.";
+        var captions=new Dictionary<string,string>();
         var rows=new List<(string Title,string State,string Key,bool Audio,string Detail)>();
         if(s.ChromeTabs is {} sample){
             foreach(var t in sample.Tabs)
@@ -211,26 +212,51 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     $"tab:{t.TabId}",t.Muted==false,$"Chrome helper · window {t.WindowId}"));
         }else{
             foreach(var w in s.ChromeWindows)
-                foreach(int pos in w.PlayingPositions)
+                foreach(int pos in w.PlayingPositions){
+                    captions[$"{w.Handle}:{pos}"]=w.TabTitles.GetValueOrDefault(pos)??"";
                     rows.Add(($"Tab {pos}",$"Window {w.Handle:X}",$"{w.Handle}:{pos}",true,
-                        $"Audio indicator · browser PID {w.BrowserPid} · position {pos}"));
+                        $"Audio indicator · browser PID {w.BrowserPid} · position {pos}\nWindow title: {w.WindowTitle}"));
+                }
             if(rows.Count==0)
                 foreach(var w in s.ChromeWindows)
+                {
+                    captions[w.Handle.ToString()]=w.WindowTitle;
                     rows.Add(($"Window {w.Handle:X}","Audio unverified",w.Handle.ToString(),false,w.Status));
+                }
         }
         if(rows.Count==0)return 0;
         var heading=$"Chrome · {rows.Count(r=>r.Audio)} audio indicators · route unverified";
         Place(new TextBlock{Text=heading,Width=352,TextAlignment=TextAlignment.Center,
             Foreground=Brushes.LightSteelBlue,FontSize=14,ToolTip=hint},center-176,top);
-        for(int i=0;i<rows.Count;i++){
-            var r=rows[i];
-            bool single=i%2==0&&i==rows.Count-1;
-            double px=center+(single?0:i%2==0?-90:90);
-            string details=$"Chrome · {r.Title}\n{r.State}\n{r.Detail}\n{hint}";
-            Card(px,top+24+66*(i/2),single?352:172,r.Title,r.State,r.Audio?Green:Gray,
-                ()=>Explanation?.Invoke(details),details,"browser:"+r.Key);
+        int y=24;
+        foreach(var pair in rows.Chunk(2)){
+            int height=57;
+            for(int i=0;i<pair.Length;i++){
+                var r=pair[i];
+                double px=center+(pair.Length==1?0:i==0?-90:90);
+                double width=pair.Length==1?352:172;
+                string? caption=captions.GetValueOrDefault(r.Key);
+                string details=$"Chrome · {r.Title}\n{caption}\n{r.State}\n{r.Detail}\n{hint}";
+                var body=new StackPanel{Margin=new Thickness(6),VerticalAlignment=VerticalAlignment.Center};
+                body.Children.Add(new TextBlock{Text=string.IsNullOrWhiteSpace(caption)?r.Title:caption,
+                    TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,Foreground=Brushes.White,
+                    FontWeight=FontWeights.SemiBold,FontSize=14,LineHeight=19,MaxHeight=76,TextTrimming=TextTrimming.CharacterEllipsis});
+                body.Children.Add(new TextBlock{Text=string.IsNullOrWhiteSpace(caption)?r.State:$"{r.Title} · {r.State}",
+                    TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,FontSize=12,
+                    Foreground=r.Audio?Brushes.LightGreen:Brushes.LightSteelBlue});
+                var card=new Border{Width=width,MinHeight=57,BorderBrush=Ink(r.Audio?Green:Gray),BorderThickness=new Thickness(1.7),
+                    CornerRadius=new CornerRadius(8),Background=Ink(r.Audio?"#07180E":"#0E1013"),Child=body,ToolTip=details};
+                card.Measure(new Size(width,double.PositiveInfinity));
+                card.Height=Math.Ceiling(card.DesiredSize.Height);
+                height=Math.Max(height,(int)card.Height);
+                map.Box(px,top+y,width,card.Height,r.Title,r.State);
+                Inspectable(card,r.Title,()=>Explanation?.Invoke(details));
+                Place(card,px-width/2,top+y);
+                Blocks.Attach("browser:"+r.Key,card);
+            }
+            y+=height+9;
         }
-        return 28+66*((rows.Count+1)/2);
+        return y+4;
     }
     public void Live(Snapshot s,bool all,Action<string> select,bool capture=false,IReadOnlyDictionary<string,Signal>? samples=null){
         var endpoints=s.Nodes.Values.Where(n=>n.Kind=="Endpoint" && (all||n.State=="Active")
