@@ -8,7 +8,7 @@ internal static class PipelineEvidenceTests {
 
     public static void Run(){
         FeatureTests.Run();
-        DialogTests.Run();
+
         for(int i=5;i<=12;i++){
             if(EndpointEffects.BaseSlot(i)!=i || EndpointEffects.BaseSlot(i+8)!=i)throw new Exception("Incorrect composite mode key");
         }
@@ -183,6 +183,7 @@ internal static class PipelineEvidenceTests {
                 }
             }
         }finally{window.Close();}
+        DialogTests.Run();
         var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");
         snapshot.Effects["effect"]=assignment;
         snapshot.Add(new("effect","APO",assignment.Name,assignment.Runtime,"Fixture","Technical evidence"));

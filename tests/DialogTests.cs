@@ -9,11 +9,23 @@ internal static class DialogTests {
         var owner=new Window{ShowInTaskbar=false,ShowActivated=false,Width=200,Height=100};
         owner.Show();
         try{
+            var sample=new VendorSample();
+            sample.Handles.Add(new(42,"audiodg.exe","Section","Shared"));
+            sample.Handles.Add(new(77,"svchost.exe","Section","Shared"));
+            sample.Handles.Add(new(77,"svchost.exe","Event","Unrelated"));
             for(int i=0;i<8;i++){
-                new HostHandles(new()).Open(owner);
-                new HostHandles(new()).Open(owner);
+                new HostHandles(sample).Open(owner);
+                new HostHandles(sample).Open(owner);
                 if(owner.OwnedWindows.Count!=1)throw new Exception($"Repeated handle clicks created {owner.OwnedWindows.Count} overlapping windows");
                 var child=owner.OwnedWindows[0];
+                var panel=(System.Windows.Controls.DockPanel)child.Content;
+                var table=panel.Children.OfType<System.Windows.Controls.DataGrid>().Single();
+                var boxes=panel.Children.OfType<System.Windows.Controls.TextBox>();
+                var details=boxes.Single(b=>b.IsReadOnly).Text;
+                if(table.Items.Count!=1||table.Columns.Count!=3||!details.Contains("PID 42")||details.Contains("svchost")||details.Contains("77"))
+                    throw new Exception("Non-host details leaked into audio host view");
+                boxes.Single(b=>!b.IsReadOnly).Text="svchost";
+                if(table.Items.Count!=0)throw new Exception("Search matched a non-host holder");
                 var hwnd=new WindowInteropHelper(child).Handle;
                 if(child.ShowInTaskbar||!IsWindow(hwnd))throw new Exception("Invalid dialog ownership");
                 child.Close();
