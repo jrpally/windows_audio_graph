@@ -58,7 +58,7 @@ internal static class ChromeIndicators {
             int index=0;
             var positions=new List<int>();
             var titles=new Dictionary<int,string>();
-            var caption=root.Current.Name;
+            
             foreach(var tab in Tabs(root)){
                 index++;
                 string label=tab.Current.Name;
@@ -66,7 +66,7 @@ internal static class ChromeIndicators {
                 positions.Add(index);
                 titles[index]=Title(label);
             }
-            return window with {WindowTitle=caption,TabTitles=titles,PlayingPositions=positions.ToArray(),Status=index==0?"indicator unavailable":
+            return window with {WindowTitle=positions.Count>0?root.Current.Name:"",TabTitles=titles,PlayingPositions=positions.ToArray(),Status=index==0?"indicator unavailable":
                 positions.Count==0?"no recognized audio indicator":"audio indicator observed"};
         }catch(Exception){return window;}
     }

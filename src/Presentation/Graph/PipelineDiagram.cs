@@ -217,12 +217,6 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     rows.Add(($"Tab {pos}",$"Window {w.Handle:X}",$"{w.Handle}:{pos}",true,
                         $"Audio indicator · browser PID {w.BrowserPid} · position {pos}\nWindow title: {w.WindowTitle}"));
                 }
-            if(rows.Count==0)
-                foreach(var w in s.ChromeWindows)
-                {
-                    captions[w.Handle.ToString()]=w.WindowTitle;
-                    rows.Add(($"Window {w.Handle:X}","Audio unverified",w.Handle.ToString(),false,w.Status));
-                }
         }
         if(rows.Count==0)return 0;
         var heading=$"Chrome · {rows.Count(r=>r.Audio)} audio indicators · route unverified";

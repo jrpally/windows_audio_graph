@@ -56,6 +56,11 @@ internal static class SessionTests {
             diagram.Live(s,false,_=>{});
             if(BrowserCards().Single().Tag as string!="browser:tab:20")throw new Exception("Double counted helper and UIA");
             s.ChromeTabs=null;
+            s.ChromeWindows=[new(123,900,[],"no recognized audio indicator"){WindowTitle="Search results"},
+                new(456,900,[],"indicator unavailable"){WindowTitle="Ordinary window"}];
+            diagram.Live(s,false,_=>{});
+            if(BrowserCards().Length!=0||view.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("audio indicators")))
+                throw new Exception("Idle Chrome windows appeared as media sources");
             s.ChromeWindows=[];
             diagram.Live(s,false,_=>{});
             if(BrowserCards().Length!=0)throw new Exception("Stale Chrome windows");
