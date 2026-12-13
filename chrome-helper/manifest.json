@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Graph Audio · Audible Tabs",
+  "version": "1.0.0",
+  "action": {"default_title":"Open audible tabs monitor"},
+  "background":{"service_worker":"worker.js"}
+}

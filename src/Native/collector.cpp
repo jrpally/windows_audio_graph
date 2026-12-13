@@ -8,6 +8,9 @@
 #include <wrl/client.h>
 #include <endpointvolume.h>
 #include <winrt/Windows.Media.Audio.h>
+#include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <chrono>
 #include <bit>
 #include <mutex>
 #include <propsys.h>
@@ -101,6 +104,24 @@ void specifications(IPropertyStore* props,const wstring& endpoint){
     }
 }
 
+void playingMedia(){
+    using namespace winrt::Windows::Media::Control;
+    try{
+        auto request=GlobalSystemMediaTransportControlsSessionManager::RequestAsync();
+        if(request.wait_for(std::chrono::milliseconds(500))!=winrt::Windows::Foundation::AsyncStatus::Completed){
+            row({L"players",L"Media controls unavailable or timed out"});return;
+        }
+        auto manager=request.GetResults();
+        for(auto const& session:manager.GetSessions()){
+            auto info=session.GetPlaybackInfo();
+            if(info && info.PlaybackStatus()==GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
+                row({L"player",wstring(session.SourceAppUserModelId().c_str())});
+        }
+        row({L"players",L"Windows media controls sampled"});
+    }catch(const winrt::hresult_error& e){
+        row({L"players",L"Media controls unavailable: "+wstring(e.message().c_str())});
+    }
+}
 int collect(){
     ComPtr<IMMDeviceEnumerator> enumerator;
     if(!ok(CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,IID_PPV_ARGS(&enumerator)),L"Create endpoint enumerator")) return 1;
@@ -145,6 +166,7 @@ int collect(){
             if(state==DEVICE_STATE_ACTIVE) sessions(device.Get(),id.str());
         }
     }
+    playingMedia();
     return 0;
 }
 struct Route {

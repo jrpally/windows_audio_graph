@@ -153,3 +153,13 @@ The inspector reads PKEY_AudioEndpoint_Disable_SysFx (0 enabled, 1 disabled). Wh
 ### Multiple browser sources
 
 The graph draws one lane per Windows session instance. A single PID can have multiple lanes. Multiple tabs can also share one audio service and one session. Click a process to check the session count and a session to inspect its instance ID. Where available, the ETW stream ID count is evidence of streams, not a tab count. The live meter feed supplements active sessions missing from the inventory. No lane is created solely because another process has the same name.
+
+### Seeing two Chrome tabs with one Windows session
+
+The Render graph shows playing Windows media control sessions separately above the WASAPI lanes. Apps may publish fewer media sessions than actual players. For tab-level evidence in a Chrome profile:
+
+1. Go to chrome://extensions, turn on Developer mode, select Load unpacked and select chrome-helper from the build folder.
+2. Open Graph Audio · Audible Tabs from the Chrome extensions menu. Choose a **new** local JSON file and keep the helper page open. The file is overwritten each second until stopped.
+3. In the Render graph click Chrome tabs… and select that file. Use Disconnect tabs to stop reading it. Stop the helper separately to stop writing.
+
+Only numeric tab and window IDs, muted status and observation time are written. No browsing history permission, URL, title or audio recording is required. Chrome may keep its audible indicator briefly after playback stops. Samples older than eight seconds are rejected on refresh. Each helper covers one browser profile. These reports are unverified metadata. They cannot identify a renderer PID, assign an endpoint or give a per-tab meter. Windows media controls can describe the same players. Do not sum the two counts.

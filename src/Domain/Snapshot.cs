@@ -3,6 +3,9 @@ public record Node(string Id,string Kind,string Name,string State,string Source,
 public record Edge(string From,string To,string Relation);
 public record Assignment(string Endpoint,string Stage,string PathType,string Form,int Slot,string Clsid,string Name,string? Dll,string[] Modes,string Runtime);
 public sealed class Snapshot {
+    public List<string> PlayingMediaApps {get;}=[];
+    public string PlayerStatus {get;set;}="Windows media controls unavailable";
+    public BrowserSample? ChromeTabs {get;set;}
     public Dictionary<string,PluginRegistration>? Plugins {get;set;}
     public Dictionary<string,int>? HostDlls {get;set;}
     public Dictionary<string,Dictionary<string,string>> Specifications {get;}=new();

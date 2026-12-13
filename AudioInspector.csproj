@@ -10,5 +10,6 @@
   <ItemGroup><PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.21" /></ItemGroup>
   <ItemGroup><None Update="collector.exe" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup><None Update="profiles/*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><None Update="chrome-helper/*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>
 

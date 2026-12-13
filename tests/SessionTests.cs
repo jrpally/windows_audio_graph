@@ -3,6 +3,18 @@ using System.Windows.Controls;
 namespace AudioInspector;
 internal static class SessionTests {
     internal static void Run(){
+        var path=System.IO.Path.GetTempFileName();
+        try{
+            var sample=new BrowserSample("GraphAudioTabs/1",DateTime.UtcNow,[new(101,1,false),new(102,1,false)]);
+            System.IO.File.WriteAllText(path,System.Text.Json.JsonSerializer.Serialize(sample));
+            var evidence=new Snapshot{ChromeTabs=BrowserSample.Read(path,DateTime.UtcNow)};
+            var panel=new PlayerStrip();
+            panel.Show(evidence);
+            var cards=(WrapPanel)((ScrollViewer)panel.Children[1]).Content;
+            if(cards.Children.Count!=3||evidence.Nodes.Count!=0)throw new Exception("Two tab reports must remain separate from process nodes");
+            try{BrowserSample.Read(path,sample.Utc.AddSeconds(12));throw new Exception("Stale tabs accepted");}
+            catch(System.IO.InvalidDataException){}
+        }finally{System.IO.File.Delete(path);}
         foreach(bool samePid in new[]{true,false}){
             var s=new Snapshot();
             s.Directions["speaker"]="Render";

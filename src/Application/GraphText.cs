@@ -14,6 +14,10 @@ internal static class GraphText {
         Line("WINDOWS AUDIO PIPELINE INSPECTOR");
         Line($"Inventory UTC: {snapshot.FinishedUtc:u} | {snapshot.OS}");
         Line($"Meter sample UTC: {sampledUtc?.ToString("O")??"Unavailable"}");
+        Line(snapshot.PlayerStatus+" · player observations have no verified endpoint association");
+        foreach(var app in snapshot.PlayingMediaApps)Line("Media controls playing · "+app);
+        if(snapshot.ChromeTabs is {} browser)
+            foreach(var tab in browser.Tabs)Line($"Chrome recent audio · window {tab.WindowId} · tab {tab.TabId} · muted {tab.Muted} · {browser.Utc:O}");
         Line($"Trace: {trace?.Status??"Disabled"}");
         Line($"Include inactive devices: {includeInactive}");
         Line("Arrows follow signal direction. Inferred links describe possible routing.");

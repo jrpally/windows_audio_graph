@@ -91,7 +91,14 @@ public sealed class Inspector : Window {
         };
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
-        tabs.Items.Add(new TabItem{Header="Render graph",Content=GraphView(graph,layout)});
+        var render=new DockPanel();
+        var players=new PlayerStrip();
+        DockPanel.SetDock(players,Dock.Top);
+        render.Children.Add(players);
+        render.Children.Add(GraphView(graph,layout));
+        preview.Checked+=(_,_)=>players.Visibility=Visibility.Collapsed;
+        preview.Unchecked+=(_,_)=>players.Visibility=Visibility.Visible;
+        tabs.Items.Add(new TabItem{Header="Render graph",Content=render});
         tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas,captureLayout)});
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
@@ -148,6 +155,7 @@ public sealed class Inspector : Window {
                                 Relations.Playback(sample,signals);
                             }
                             Relations.SinceExport(sample,sections.Paths);
+                            players.Update(sample);
                             traffic.Update(sample.Vendor);sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }
