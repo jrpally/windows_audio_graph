@@ -202,34 +202,49 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Blocks.Complete(map);
     }
 
-    int BrowserRows(Snapshot s){
-        const string hint="Chrome can mix several tabs into one Windows session. These browser observations cannot identify a Windows audio PID, endpoint or individual meter. Tab positions can change. Audio indicators can linger briefly.";
-        int count=0;
-        void Source(string title,string state,string key,bool audio){
-            Card(190+370*(count%2),30+68*(count/2),356,title,state,audio?Green:Gray,
-                ()=>Explanation?.Invoke(title+"\n"+state+"\n"+hint),hint,"browser:"+key);
-            count++;
-        }
+    int BrowserRows(Snapshot s,double center,int top){
+        const string hint="Chrome can mix several tabs into one Windows session. The Windows meter belongs to the whole session. Individual tab routing is unverified. Indicators may linger briefly.";
+        var rows=new List<(string Title,string State,string Key,bool Audio,string Detail)>();
         if(s.ChromeTabs is {} sample){
-            foreach(var tab in sample.Tabs)
-                Source($"Chrome tab {tab.TabId}",$"Window {tab.WindowId} · "+(tab.Muted switch{true=>"muted",false=>"recent audio",_=>"mute unknown"}),"tab:"+tab.TabId,tab.Muted==false);
-        }else foreach(var w in s.ChromeWindows){
-            string title=$"Chrome window {w.Handle:X}";
-            if(w.PlayingPositions.Length==0)Source(title,w.Status,w.Handle.ToString(),false);
-            foreach(int pos in w.PlayingPositions)
-                Source(title,$"Tab {pos} · audio indicator · browser PID {w.BrowserPid}",$"{w.Handle}:{pos}",true);
+            foreach(var t in sample.Tabs)
+                rows.Add(($"Tab {t.TabId}",t.Muted switch{true=>"Muted",false=>"Recent audio",_=>"Mute unknown"},
+                    $"tab:{t.TabId}",t.Muted==false,$"Chrome helper · window {t.WindowId}"));
+        }else{
+            foreach(var w in s.ChromeWindows)
+                foreach(int pos in w.PlayingPositions)
+                    rows.Add(($"Tab {pos}",$"Window {w.Handle:X}",$"{w.Handle}:{pos}",true,
+                        $"Audio indicator · browser PID {w.BrowserPid} · position {pos}"));
+            if(rows.Count==0)
+                foreach(var w in s.ChromeWindows)
+                    rows.Add(($"Window {w.Handle:X}","Audio unverified",w.Handle.ToString(),false,w.Status));
         }
-        if(count==0)return 0;
-        Place(new TextBlock{Text="Chrome sources · "+(s.ChromeTabs==null?"window indicators":"tab helper")+" · Windows session mapping unknown",Foreground=Brushes.LightSteelBlue,FontSize=15,ToolTip=hint},12,2);
-        return 34+68*((count+1)/2);
+        if(rows.Count==0)return 0;
+        var heading=$"Chrome · {rows.Count(r=>r.Audio)} audio indicators · route unverified";
+        Place(new TextBlock{Text=heading,Width=352,TextAlignment=TextAlignment.Center,
+            Foreground=Brushes.LightSteelBlue,FontSize=14,ToolTip=hint},center-176,top);
+        for(int i=0;i<rows.Count;i++){
+            var r=rows[i];
+            bool single=i%2==0&&i==rows.Count-1;
+            double px=center+(single?0:i%2==0?-90:90);
+            string details=$"Chrome · {r.Title}\n{r.State}\n{r.Detail}\n{hint}";
+            Card(px,top+24+66*(i/2),single?352:172,r.Title,r.State,r.Audio?Green:Gray,
+                ()=>Explanation?.Invoke(details),details,"browser:"+r.Key);
+        }
+        return 28+66*((rows.Count+1)/2);
     }
-
     public void Live(Snapshot s,bool all,Action<string> select,bool capture=false,IReadOnlyDictionary<string,Signal>? samples=null){
         var endpoints=s.Nodes.Values.Where(n=>n.Kind=="Endpoint" && (all||n.State=="Active")
             && (s.Directions.GetValueOrDefault(n.Id)=="Capture")==capture).OrderBy(n=>n.Name).ToArray();
         Begin(760,1000);
-        int offset=capture?0:BrowserRows(s);
-        canvas.Height+=offset;
+        // Only align browser evidence when exactly one active Chrome lane is visible.
+        var visible=endpoints.Select(e=>e.Id).ToHashSet();
+        var chrome=s.Edges.Where(e=>s.Nodes[e.From].Kind=="Process" &&
+            s.Nodes[e.From].Name.Split(' ')[0].Equals("chrome",StringComparison.OrdinalIgnoreCase))
+            .Select(e=>e.To).ToHashSet();
+        var candidates=s.Edges.Where(e=>visible.Contains(e.To)&&chrome.Contains(e.From)&&
+            s.Nodes[e.From].State=="Active").Select(e=>e.From).Distinct().ToArray();
+        int globalTop=!capture&&candidates.Length!=1?BrowserRows(s,202,2):0;
+        canvas.Height+=globalTop;
         var handles=new HostHandles(s.Vendor);
         resizeMeters=frame=>Live(s,all,select,capture,frame);
         double x=12;
@@ -255,6 +270,15 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 if(events?.Find(session.Id[8..])?.Mode is string modeName)lane=Math.Max(lane,TextWidth(modeName));
             double extra=(keyword?lane:0)+(offload?lane:0);
             double swWidth=Math.Max(Math.Max(760,TextWidth(endpoint.Name)+420),sessions.Length*(lane+32));
+            int offset=globalTop;
+            if(!capture&&candidates.Length==1){
+                int index=Array.FindIndex(sessions,n=>n.Id==candidates[0]);
+                if(index>=0){
+                    map.Endpoint=null;
+                    offset=BrowserRows(s,x+swWidth*(index+.5)/sessions.Length,30);
+                    map.Endpoint=endpoint.Id;
+                }
+            }
             double width=swWidth+extra;
             canvas.Width=Math.Max(canvas.Width,x+width+10);
             double center=x+swWidth/2,branch=x+swWidth+lane/2;
@@ -295,7 +319,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
             Panel.SetZIndex(engineHeading,5);
             Place(engineHeading,x+8,engineTop+13);
-            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,offset);
+            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,globalTop);
             void Meter(Node node,double px,int y,bool stream){
                 var label=new TextBlock{Width=218,Background=Brushes.Black,Foreground=Brushes.White,TextAlignment=TextAlignment.Center};
                 var bar=new ProgressBar{Minimum=0,Maximum=60,Width=212,Height=5,Foreground=Brushes.MediumSeaGreen};
@@ -407,6 +431,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     var owner=s.Edges.FirstOrDefault(e=>e.To==session.Id);
                     string pid=owner?.From.StartsWith("pid:")==true?"PID "+owner.From[4..]:"Session owner";
                     string process=owner?.From.StartsWith("pid:")==true && app.EndsWith(" · "+owner.From[4..])?app.Split(" · ")[0]:app;
+                    if(!capture&&chrome.Contains(session.Id))process="Chrome · Windows audio";
                     Card(px,procY,lane-18,process,pid,Gray,()=>select(owner?.From??session.Id),key:"process:"+session.Id,inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
                     int observed=events?.ObservedCount(session.Id[8..])??0;
                     bool shared=owner?.Relation.Contains("shared",StringComparison.OrdinalIgnoreCase)==true;
@@ -460,7 +485,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             x+=width+24;
         }
         Alerts.Show();
-        if(endpoints.Length==0)Card(220,40+offset,360,capture?"Capture":"Render","No matching endpoint observed");
+        if(endpoints.Length==0)Card(220,40+globalTop,360,capture?"Capture":"Render","No matching endpoint observed");
         UpdateVendor(s.Vendor);
         Blocks.Complete(map);
     }

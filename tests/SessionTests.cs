@@ -38,6 +38,15 @@ internal static class SessionTests {
             if(sources.Length!=2||Canvas.GetLeft(sources[0])==Canvas.GetLeft(sources[1])||
                 view.Children.OfType<Border>().Count(b=>b.Tag is string k&&k.StartsWith("process:session:"))!=1)
                 throw new Exception("Expected two windows over one Windows session");
+            s.Vendor.Tree.Add(new(15420,1,1,"Microsoft.Media.Player.exe",null,null,null,false));
+            var player=Session("player","15420");
+            SessionEvidence.Supplement(s,new([first,player],[],true));
+            s.ChromeWindows=[new(123,900,[],"unknown"),new(456,900,[4,5],"observed")];
+            diagram.Live(s,false,_=>{});
+            var lane=view.Children.OfType<Border>().Single(b=>b.Tag is string k&&k.StartsWith("process:session:")&&k.EndsWith("first"));
+            if(BrowserCards().Length!=2||BrowserCards().Any(b=>Canvas.GetLeft(b)<Canvas.GetLeft(lane)||
+                Canvas.GetLeft(b)+b.Width>Canvas.GetLeft(lane)+lane.Width||Canvas.GetTop(b)+b.Height>Canvas.GetTop(lane)))
+                throw new Exception("Chrome tabs must fit above their audio lane");
             s.ChromeTabs=new("GraphAudioTabs/1",DateTime.UtcNow,[new(20,1,true)]);
             diagram.Live(s,false,_=>{});
             if(BrowserCards().Single().Tag as string!="browser:tab:20")throw new Exception("Double counted helper and UIA");
@@ -45,6 +54,8 @@ internal static class SessionTests {
             s.ChromeWindows=[];
             diagram.Live(s,false,_=>{});
             if(BrowserCards().Length!=0)throw new Exception("Stale Chrome windows");
+            s.Edges.RemoveAll(e=>e.From=="pid:15420"||e.From.EndsWith("player"));
+            s.Nodes.Remove("pid:15420");
             SessionEvidence.Supplement(s,new([first,second],[],true));
             var canvas=new Canvas();
             var graph=new PipelineDiagram(canvas);
