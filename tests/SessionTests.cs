@@ -26,6 +26,25 @@ internal static class SessionTests {
             var second=Session("second",samePid?"22132":"22133");
             SessionEvidence.Supplement(s,new([first,first],[],true));
             if(s.Nodes.Values.Count(n=>n.Kind=="Session")!=1)throw new Exception("Invented a session for a second browser process");
+            if(!ChromeIndicators.Playing("Test - YouTube - Audio playing")||
+                ChromeIndicators.Playing("Test - Audio muted")||ChromeIndicators.Playing("Audio playing tutorial"))
+                throw new Exception("Incorrect Chrome speaker detection");
+            var view=new Canvas();
+            var diagram=new PipelineDiagram(view);
+            s.ChromeWindows=[new(123,900,[1],"observed"),new(456,900,[1],"observed")];
+            Border[] BrowserCards()=>view.Children.OfType<Border>().Where(b=>b.Tag is string k&&k.StartsWith("browser:")).ToArray();
+            diagram.Live(s,false,_=>{});
+            var sources=BrowserCards();
+            if(sources.Length!=2||Canvas.GetLeft(sources[0])==Canvas.GetLeft(sources[1])||
+                view.Children.OfType<Border>().Count(b=>b.Tag is string k&&k.StartsWith("process:session:"))!=1)
+                throw new Exception("Expected two windows over one Windows session");
+            s.ChromeTabs=new("GraphAudioTabs/1",DateTime.UtcNow,[new(20,1,true)]);
+            diagram.Live(s,false,_=>{});
+            if(BrowserCards().Single().Tag as string!="browser:tab:20")throw new Exception("Double counted helper and UIA");
+            s.ChromeTabs=null;
+            s.ChromeWindows=[];
+            diagram.Live(s,false,_=>{});
+            if(BrowserCards().Length!=0)throw new Exception("Stale Chrome windows");
             SessionEvidence.Supplement(s,new([first,second],[],true));
             var canvas=new Canvas();
             var graph=new PipelineDiagram(canvas);

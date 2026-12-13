@@ -51,6 +51,7 @@ public static class Inventory {
         } finally {if(!process.HasExited)process.Kill();}
         try{EndpointEffects.IncludeRegistryEndpoints(result,hosts);}catch(Exception e){result.Problems.Add("Endpoint registry inventory · "+e.Message);}
         try{VendorEvidence.Read(result,hosts);}catch(Exception e){result.Vendor.Errors.Add("Component inventory incomplete · "+e.Message);result.Problems.Add(result.Vendor.Errors.Last());}
+        result.ChromeWindows=ChromeIndicators.Read(result);
         Enhancements.Record(result);
         EffectAudit.Run(result);
         result.FinishedUtc=DateTime.UtcNow;

@@ -5,6 +5,7 @@ public record Assignment(string Endpoint,string Stage,string PathType,string For
 public sealed class Snapshot {
     public List<string> PlayingMediaApps {get;}=[];
     public string PlayerStatus {get;set;}="Windows media controls unavailable";
+    public ChromeWindow[] ChromeWindows {get;set;}=[];
     public BrowserSample? ChromeTabs {get;set;}
     public Dictionary<string,PluginRegistration>? Plugins {get;set;}
     public Dictionary<string,int>? HostDlls {get;set;}

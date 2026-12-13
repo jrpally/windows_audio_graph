@@ -48,7 +48,7 @@ internal sealed class PlayerStrip:DockPanel {
                 Label($"Chrome · window {t.WindowId} · tab {t.TabId} · "+(t.Muted switch{true=>"muted",false=>"recent audio",_=>"mute unknown"}),
                     t.Muted==false?Brushes.MediumSeaGreen:Brushes.LightSteelBlue,hint);
         }
-        if(s.PlayingMediaApps.Count==0&&s.ChromeTabs==null)Label("No reported players",Brushes.LightSteelBlue,s.PlayerStatus);
+        if(s.PlayingMediaApps.Count==0&&s.ChromeTabs==null&&s.ChromeWindows.Length==0)Label("No reported players",Brushes.LightSteelBlue,s.PlayerStatus);
         for(int i=0;i<s.PlayingMediaApps.Count;i++)
             Label($"Media controls {i+1} · {s.PlayingMediaApps[i]}",Brushes.LightSteelBlue,hint+" This can overlap a browser tab.");
     }

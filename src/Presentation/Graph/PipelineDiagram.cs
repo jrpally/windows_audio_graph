@@ -202,10 +202,34 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         Blocks.Complete(map);
     }
 
+    int BrowserRows(Snapshot s){
+        const string hint="Chrome can mix several tabs into one Windows session. These browser observations cannot identify a Windows audio PID, endpoint or individual meter. Tab positions can change. Audio indicators can linger briefly.";
+        int count=0;
+        void Source(string title,string state,string key,bool audio){
+            Card(190+370*(count%2),30+68*(count/2),356,title,state,audio?Green:Gray,
+                ()=>Explanation?.Invoke(title+"\n"+state+"\n"+hint),hint,"browser:"+key);
+            count++;
+        }
+        if(s.ChromeTabs is {} sample){
+            foreach(var tab in sample.Tabs)
+                Source($"Chrome tab {tab.TabId}",$"Window {tab.WindowId} · "+(tab.Muted switch{true=>"muted",false=>"recent audio",_=>"mute unknown"}),"tab:"+tab.TabId,tab.Muted==false);
+        }else foreach(var w in s.ChromeWindows){
+            string title=$"Chrome window {w.Handle:X}";
+            if(w.PlayingPositions.Length==0)Source(title,w.Status,w.Handle.ToString(),false);
+            foreach(int pos in w.PlayingPositions)
+                Source(title,$"Tab {pos} · audio indicator · browser PID {w.BrowserPid}",$"{w.Handle}:{pos}",true);
+        }
+        if(count==0)return 0;
+        Place(new TextBlock{Text="Chrome sources · "+(s.ChromeTabs==null?"window indicators":"tab helper")+" · Windows session mapping unknown",Foreground=Brushes.LightSteelBlue,FontSize=15,ToolTip=hint},12,2);
+        return 34+68*((count+1)/2);
+    }
+
     public void Live(Snapshot s,bool all,Action<string> select,bool capture=false,IReadOnlyDictionary<string,Signal>? samples=null){
         var endpoints=s.Nodes.Values.Where(n=>n.Kind=="Endpoint" && (all||n.State=="Active")
             && (s.Directions.GetValueOrDefault(n.Id)=="Capture")==capture).OrderBy(n=>n.Name).ToArray();
-        Begin(720,1000);
+        Begin(760,1000);
+        int offset=capture?0:BrowserRows(s);
+        canvas.Height+=offset;
         var handles=new HostHandles(s.Vendor);
         resizeMeters=frame=>Live(s,all,select,capture,frame);
         double x=12;
@@ -250,7 +274,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             int Y(int row){
                 if(capture && row==1160)return 38;
                 int y=row+80+growth*((row>440?1:0)+(row>650?1:0)+(row>880?1:0));
-                if(!capture)return y+sessionSpan-322;
+                if(!capture)return offset+y+sessionSpan-322;
                 return 1606+3*growth-y-(row is 440 or 650 or 880?growth:0);
             }
             int engineTop=Math.Min(Y(440),Y(880))-64;
@@ -271,7 +295,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
             Panel.SetZIndex(engineHeading,5);
             Place(engineHeading,x+8,engineTop+13);
-            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,0);
+            Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,offset);
             void Meter(Node node,double px,int y,bool stream){
                 var label=new TextBlock{Width=218,Background=Brushes.Black,Foreground=Brushes.White,TextAlignment=TextAlignment.Center};
                 var bar=new ProgressBar{Minimum=0,Maximum=60,Width=212,Height=5,Foreground=Brushes.MediumSeaGreen};
@@ -315,7 +339,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 Place(border,px-widthHint/2,y);
                 Blocks.Attach($"{endpoint.Id}|{path}|{stage}|{laneId}",border);
             }
-            var endY=Y(1160);var sessionY=capture?Y(440)+stageHeight+60:115;var procY=capture?sessionY+sessionSpan+22:32;
+            var endY=Y(1160);var sessionY=capture?Y(440)+stageHeight+60:115+offset;var procY=capture?sessionY+sessionSpan+22:32+offset;
             void Connect(string meter,string from,string to,Point start,Point end,string path,bool observed=false,bool animate=true){
                 map.Link(start,end,path,observed?"Observed association":"Inferred topology",meter,animate,capture);
                 if(animate)Flow(meter,!observed,start,end);
@@ -436,7 +460,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             x+=width+24;
         }
         Alerts.Show();
-        if(endpoints.Length==0)Card(220,40,360,capture?"Capture":"Render","No matching endpoint observed");
+        if(endpoints.Length==0)Card(220,40+offset,360,capture?"Capture":"Render","No matching endpoint observed");
         UpdateVendor(s.Vendor);
         Blocks.Complete(map);
     }
