@@ -6,6 +6,7 @@ using System.Windows.Media.Animation;
 
 namespace AudioInspector;
 internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
+    readonly HashSet<string> expandedFeatures=new();
     readonly List<VendorPanel> vendorPanels=[];
     internal void UpdateVendor(VendorSample sample){
         foreach(var panel in vendorPanels){
@@ -404,15 +405,16 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             Card(center,endY,Math.Max(350,TextWidth(endpoint.Name)),endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),key:"meter:"+endpoint.Id,inventoryIds:[endpoint.Id]);
             Meter(endpoint,center,endY,false);
             canvas.Height=Math.Max(canvas.Height,capture?procY+90:endY+380);
-            if(!capture){
-                if(!offload){
+            {
+                if(!capture && !offload){
                     var note=new TextBlock{Text="Offload: "+capability,Foreground=Brushes.LightSteelBlue};
                     Place(note,center-160,endY+334);
                     Blocks.Attach("meter:"+endpoint.Id,note);
                 }
-                var vendor=new VendorPanel(endpoint.Id,width-16);
+                var vendor=new VendorPanel(endpoint.Id,width-16,expandedFeatures);
+                vendor.SizeChanged+=(_,_)=>canvas.Height=Math.Max(canvas.Height,Canvas.GetTop(vendor)+vendor.ActualHeight+16);
                 vendorPanels.Add(vendor);
-                Place(vendor,x,endY+365);
+                Place(vendor,x,capture?procY+100:endY+365);
                 vendor.Background=Brushes.Transparent;
                 Inspectable(vendor,"Related components",()=>Explanation?.Invoke($"Related components\nThese services, programs and shared memory names may help control device features. They are listed separately because a name match alone cannot prove they process sound.\nDevice: {endpoint.Name}\n"+string.Join("\n",VendorEvidence.Lines(s.Vendor).Where(line=>s.Vendor.Related(endpoint.Id,line)))));
                 Blocks.Attach("vendor:"+endpoint.Id,vendor);

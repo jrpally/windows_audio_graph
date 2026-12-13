@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <initguid.h>
 #include <mmdeviceapi.h>
+#include <devicetopology.h>
 #include <audiopolicy.h>
 #include <audioclient.h>
 #include <functiondiscoverykeys_devpkey.h>
@@ -117,6 +118,11 @@ int collect(){
                ok(props->GetValue(PKEY_Device_FriendlyName,&value),L"Endpoint name",id.str()) && value.vt==VT_LPWSTR && value.pwszVal) name=value.pwszVal;
             PropVariantClear(&value);
             specifications(props.Get(),id.str());
+            ComPtr<IDeviceTopology> topology;
+            UINT connectors{};
+            if(SUCCEEDED(device->Activate(__uuidof(IDeviceTopology),CLSCTX_ALL,nullptr,(void**)topology.GetAddressOf())) &&
+               SUCCEEDED(topology->GetConnectorCount(&connectors)))
+                row({L"spec",id.str(),L"Topology connectors",std::to_wstring(connectors)});
             if(flow==eRender){
                 ComPtr<IAudioClient2> client;
                 BOOL capable=FALSE;

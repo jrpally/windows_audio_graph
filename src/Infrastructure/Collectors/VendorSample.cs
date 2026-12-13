@@ -3,10 +3,29 @@ using System.Diagnostics;
 
 namespace AudioInspector;
 
-public record ServiceReading(string Name,string State,uint? Pid);
+public record ServiceReading(string Name,string State,uint? Pid,DateTime? StartUtc=null,string? ImagePath=null,string? Version=null,string? Publisher=null);
+public record ProcessInfo(int Pid,int Parent,int Session,string Name,DateTime? StartUtc,string? CommandLine,string? ImagePath,bool ServiceChild);
+public record ImageInfo(string Name,string Path,string? Version,string? Publisher,int Pid=0);
+public record KernelName(string Type,string Name);
+public record Ownership(int Pid,string Process,string Type,string Name);
+public record Relation(string Endpoint,string Text);
 public record SectionChange(DateTime TimeUtc,string Action,string Section);
 public sealed class VendorSample {
     public DateTime TimeUtc {get;}=DateTime.UtcNow;
+    public List<ProcessInfo> Tree {get;}=[];
+    public List<ImageInfo> Modules {get;}=[];
+    public List<ImageInfo> EffectFiles {get;}=[];
+    public List<KernelName> Objects {get;}=[];
+    public List<Ownership> Handles {get;}=[];
+    public Dictionary<int,string> Coverage {get;}=[];
+    public List<Relation> Relations {get;}=[];
+    public List<FeatureResult> Features {get;}=[];
+    public Dictionary<string,string> VirtualEvidence {get;}=new();
+    public bool ProcessComplete {get;set;}
+    public string? ServiceError {get;set;}
+    public bool ServiceComplete {get;set;}
+    public bool ModuleComplete {get;set;}
+    public bool AccessDenied {get;set;}
     public List<string> Sections {get;}=[];
     public List<string> Errors {get;}=[];
     public List<ServiceReading> Services {get;}=[];
@@ -22,8 +41,10 @@ public sealed class VendorSample {
 
 internal sealed class SectionHistory {
     string[]? previous,exported;
+    internal Dictionary<string,string?>? Paths {get;private set;}
     readonly List<SectionChange> changes=[];
     internal void Saved(VendorSample sample){
+        Paths=sample.Services.ToDictionary(s=>s.Name,s=>s.ImagePath,StringComparer.OrdinalIgnoreCase);
         if(sample.Errors.Count==0)exported=sample.Sections.ToArray();
     }
     internal void Update(VendorSample sample){
@@ -41,28 +62,3 @@ internal sealed class SectionHistory {
     }
 }
 
-internal static class ServiceProbe {
-    [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern IntPtr OpenSCManager(string? machine,string? database,uint access);
-    [DllImport("advapi32",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern IntPtr OpenService(IntPtr manager,string name,uint access);
-    [DllImport("advapi32")]
-    static extern bool QueryServiceStatusEx(IntPtr service,int level,[Out] uint[] data,int size,out int needed);
-    [DllImport("advapi32")]
-    static extern bool CloseServiceHandle(IntPtr handle);
-
-    internal static ServiceReading Read(string name){
-        var manager=OpenSCManager(null,null,1);
-        if(manager==IntPtr.Zero)return new(name,"Unknown",null);
-        try{
-            var service=OpenService(manager,name,4);
-            if(service==IntPtr.Zero)return new(name,Marshal.GetLastWin32Error()==1060?"Absent":"Unknown",null);
-            try{
-                var data=new uint[9];
-                if(!QueryServiceStatusEx(service,0,data,36,out _))return new(name,"Unknown",null);
-                string[] states=["Unknown","Stopped","Starting","Stopping","Running","Resuming","Pausing","Paused"];
-                return new(name,states[data[1]],data[7]==0?null:data[7]);
-            }finally{CloseServiceHandle(service);}
-        }finally{CloseServiceHandle(manager);}
-    }
-}

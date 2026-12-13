@@ -15,7 +15,25 @@ internal static class VendorEvidence {
     [DllImport("ntdll")] static extern int NtOpenDirectoryObject(out IntPtr handle,uint access,ref Attributes attributes);
     [DllImport("ntdll")] static extern int NtQueryDirectoryObject(IntPtr handle,IntPtr buffer,uint size,byte single,byte restart,ref uint context,out uint used);
     [DllImport("ntdll")] static extern int NtClose(IntPtr handle);
-    static void Sections(string path,VendorSample sample,string[] patterns){
+    [DllImport("ntdll")] static extern int NtOpenSection(out IntPtr handle,uint access,ref Attributes attributes);
+    static readonly HashSet<string> denied=new(StringComparer.OrdinalIgnoreCase);
+    // Probe read permission only. Never map or inspect the contents.
+    static void CheckAccess(VendorSample sample){
+        lock(denied)foreach(var path in sample.Sections){
+            if(denied.Contains(path)){sample.AccessDenied=true;continue;}
+            if(path.Length>32766)continue;
+            var name=new Unicode{Buffer=Marshal.StringToHGlobalUni(path),Length=(ushort)(2*path.Length),Maximum=(ushort)(2*(path.Length+1))};
+            var descriptor=Marshal.AllocHGlobal(Marshal.SizeOf<Unicode>());
+            try{
+                Marshal.StructureToPtr(name,descriptor,false);
+                var attr=new Attributes{Length=Marshal.SizeOf<Attributes>(),Name=descriptor};
+                int status=NtOpenSection(out var handle,4,ref attr);
+                if(status>=0)NtClose(handle);
+                else if(status==unchecked((int)0xC0000022)){denied.Add(path);sample.AccessDenied=true;}
+            }finally{Marshal.FreeHGlobal(descriptor);Marshal.FreeHGlobal(name.Buffer);}
+        }
+    }
+    static void Sections(string path,VendorSample sample){
         var name=new Unicode{Buffer=Marshal.StringToHGlobalUni(path),Length=(ushort)(2*path.Length),Maximum=(ushort)(2*(path.Length+1))};
         var descriptor=Marshal.AllocHGlobal(Marshal.SizeOf<Unicode>());
         var buffer=Marshal.AllocHGlobal(65536);
@@ -33,73 +51,40 @@ internal static class VendorEvidence {
                     var entry=Marshal.PtrToStructure<Entry>(buffer+offset);
                     if(entry.Name.Buffer==IntPtr.Zero)break;
                     string candidate=entry.Name.ToString();
-                    if(entry.Type.ToString()=="Section" && patterns.Any(t=>candidate.Contains(t,StringComparison.OrdinalIgnoreCase)))
-                        sample.Sections.Add(path+"\\"+candidate);
+                    var kind=entry.Type.ToString();
+                    if(kind is not ("Section" or "Event" or "Mutant" or "Semaphore"))continue;
+                    var full=path+"\\"+candidate;
+                    sample.Objects.Add(new(kind,full));
+                    if(kind=="Section")sample.Sections.Add(full);
                 }
             }while(status==0x105); // STATUS_MORE_ENTRIES
             if(status<0 && status!=unchecked((int)0x8000001A))sample.Errors.Add($"Sections {path}: unknown · NTSTATUS 0x{status:X8}");
         }finally{if(handle!=IntPtr.Zero)NtClose(handle);Marshal.FreeHGlobal(buffer);Marshal.FreeHGlobal(descriptor);Marshal.FreeHGlobal(name.Buffer);}
     }
-    internal static void Read(Snapshot s){
-        using var services=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
-        var tokens=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var id in s.Directions.Keys){
-            var suffix=id[(id.LastIndexOf('.')+1)..].Trim('{','}');
-            s.Vendor.Matches[id]=new(StringComparer.OrdinalIgnoreCase);
-            if(Guid.TryParse(suffix,out _))s.Vendor.Matches[id].Add(suffix);
-        }
-        foreach(var group in s.Effects.Values.Where(a=>a.Dll!=null).GroupBy(a=>a.Dll!,StringComparer.OrdinalIgnoreCase)){
-            var file=group.Key;
-            try{
-                var company=FileVersionInfo.GetVersionInfo(file).CompanyName;
-                var token=company?.Split([' ', ',','.'],StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                if(token?.Length>=3 && !token.Equals("Microsoft",StringComparison.OrdinalIgnoreCase)){
-                    tokens.Add(token);
-                    foreach(var effect in group)
-                        if(s.Vendor.Matches.TryGetValue(effect.Endpoint,out var matches))matches.Add(token);
-                }
-            }catch(System.IO.IOException){}catch(UnauthorizedAccessException){}
-        }
-        var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        int denied=0;
-        if(services!=null)foreach(var key in services.GetSubKeyNames()){
-            try{
-                using var svc=services.OpenSubKey(key);
-                var image=svc?.GetValue("ImagePath") as string;
-                var type=svc?.GetValue("Type") as int?;
-                if(image!=null && (type.GetValueOrDefault()&0x30)!=0 && tokens.Any(t=>(key+" "+image).Contains(t,StringComparison.OrdinalIgnoreCase)))
-                {
-                    names.Add(key);
-                    foreach(var match in s.Vendor.Matches.Values)
-                        if(match.Any(t=>(key+" "+image).Contains(t,StringComparison.OrdinalIgnoreCase)))match.Add(key);
-                }
-            }catch(UnauthorizedAccessException){denied++;}catch(System.Security.SecurityException){denied++;}
-        }
-        if(denied>0)s.VendorComponents.Add($"Service coverage incomplete · {denied} registrations inaccessible");
-        foreach(var proc in Process.GetProcesses())using(proc){
-            try{
-                if(tokens.Any(t=>proc.ProcessName.Contains(t,StringComparison.OrdinalIgnoreCase)))
-                    s.Vendor.Processes.Add($"{proc.ProcessName}.exe · PID {proc.Id}");
-            }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
-        }
-        foreach(var name in names)s.Vendor.Services.Add(ServiceProbe.Read(name));
-        s.Vendor=Refresh(s);
-        s.VendorComponents.AddRange(Lines(s.Vendor));
-    }
-    internal static IEnumerable<string> Lines(VendorSample sample)=>
-        sample.Services.Select(v=>$"{v.Name} · {v.State} · PID {v.Pid?.ToString()??"—"}")
-        .Concat(sample.Processes).Concat(sample.Sections).Concat(sample.Errors);
+    internal static IEnumerable<string> Lines(VendorSample v)=>
+        v.Services.Select(s=>$"{s.Name} · {s.State} · PID {s.Pid} · {s.Version}")
+        .Concat(v.Processes).Concat(v.Relations.Select(r=>r.Text)).Concat(v.Errors);
 
-    internal static VendorSample Refresh(Snapshot s){
-        var sample=new VendorSample();
-        sample.Processes.AddRange(s.Vendor.Processes);
-        foreach(var service in s.Vendor.Services)sample.Services.Add(ServiceProbe.Read(service.Name));
-        foreach(var pair in s.Vendor.Matches)sample.Matches[pair.Key]=pair.Value;
-        var patterns=sample.Matches.Values.SelectMany(t=>t).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if(patterns.Length==0)return sample;
-        Sections(@"\BaseNamedObjects",sample,patterns);
-        using var current=Process.GetCurrentProcess();
-        if(current.SessionId!=0)Sections($@"\Sessions\{current.SessionId}\BaseNamedObjects",sample,patterns);
-        return sample;
+    internal static void Read(Snapshot s,AudioHostModules hosts){
+        var v=s.Vendor;
+        v.ModuleComplete=hosts.CompleteModules!=null;
+        foreach(var m in hosts.Observed)v.Modules.Add(SystemProbe.Image(m.Path) with{Pid=m.Pid});
+        foreach(var path in s.Effects.Values.Select(a=>a.Dll).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            v.EffectFiles.Add(SystemProbe.Image(path));
+        var profiles=Profiles.Load(s.Problems);
+        SystemProbe.Inventory(v);
+        Sections(@"\BaseNamedObjects",v);
+        using var self=Process.GetCurrentProcess();
+        foreach(var id in v.Tree.Select(p=>p.Session).Append(self.SessionId).Where(i=>i>0).Distinct())
+            Sections($@"\Sessions\{id}\BaseNamedObjects",v);
+        if(!v.ProcessComplete || v.Tree.Any(p=>p.Session<0 && p.Pid>4))v.Errors.Add("Session directory coverage incomplete");
+        var extra=profiles.SelectMany(p=>p.Features).SelectMany(f=>f.Needs).SelectMany(n=>n.Holders??[]).ToArray();
+        var apps=s.Nodes.Values.Where(n=>n.Kind=="Process").Select(n=>n.Id).ToHashSet();
+        foreach(var p in v.Tree.Where(p=>apps.Contains("pid:"+p.Pid) || p.ServiceChild || v.Services.Any(a=>a.Pid==p.Pid) || p.Name.Equals("audiodg.exe",StringComparison.OrdinalIgnoreCase) || extra.Any(n=>Profiles.Exe(n,p.Name))))
+            HandleProbe.Scan(v,p);
+        CheckAccess(v);
+        Relations.Analyze(s);
+        foreach(var profile in profiles)Profiles.Apply(s,profile);
+        s.VendorComponents.AddRange(Lines(v));
     }
 }

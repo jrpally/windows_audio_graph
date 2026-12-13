@@ -73,7 +73,7 @@ To build and test a package locally, run `.\Release.ps1 -Tag v1.2.3` in PowerShe
 Every push to main or a release tag starts a numbered Windows build. The Actions run number appears in the download name and the fourth component of the Windows file version. For example, build 42 of v1.2.3 produces GraphAudio-v1.2.3-build.42-win-x64.zip with file version 1.2.3.42. Retrying the same workflow run preserves its number. Main builds read VERSION. Bumping VERSION to an unpublished tag publishes the tested main build as that release. Download main builds from the Actions run. Pushing a version tag also publishes the tested files to Releases.
 
 
-SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and composite lists 13–20. Composite entries use stage-mode keys 5–12; mode key 13 is software fallback. The inspector reads both MMDevices branches, HKCR registrations and matching audio processing driver-class registrations. Capture, offload and vendor components are drawn separately. Named-section discovery reads directory entries only and a matching section name does not establish ownership.
+SDK 10.0.26100.0 audioenginebaseapo.h defines effect assignments 5–12 and composite lists 13–20. Composite entries use stage-mode keys 5–12; mode key 13 is software fallback. The inspector reads both MMDevices branches, HKCR registrations and matching audio processing driver-class registrations. Capture, offload and vendor components are drawn separately. Named-object discovery reads directory entries and probes section read permission. It never maps section contents. Ownership is checked separately using process snapshots.
 
 
 
@@ -97,7 +97,7 @@ Use **Export Graph (.txt)** for a readable UTF-8 snapshot of both complete diagr
 
 The render graph queries media offload capability through IAudioClient2. Only a positive result shows the offload lane. Inactive stream effects are dimmed. A channel conversion badge on the engine border means the conversion stage is unknown. Session channel labels marked “order assumed” come from the meter count.
 
-Related components are matched using endpoint identifiers and installed APO publisher metadata. A name match alone cannot establish ownership. Empty panels are hidden. The JSON report includes shared section names and changes between complete observations.
+Related components are matched using endpoint identifiers and installed APO publisher metadata. A name match alone cannot establish ownership. Both graph directions have a Related components panel. The JSON report includes shared section names and changes between complete observations.
 Drag a graph card to reposition it. Its meters and connections follow. Drag empty space to pan, or enable **Pan (drag)** to pan from any card. **Reset layout** restores automatic placement for the selected graph. Positions persist across live refreshes within the current application session.
 
 ### Device events and specifications
@@ -119,3 +119,21 @@ The monitor skips global DLL comparisons when host inspection is incomplete. Cha
 After the first inventory, the render and capture graphs show **Recent changes** for 30 seconds of sampled time. Gold outlines mark affected devices and effect stages. Select a change and use **Show change** to scroll to the stage or its endpoint. Hover over the selection for evidence. Event history retains older observations.
 
 Unassigned plugin registrations appear in both graphs as system notices without an invented route. Navigation is unavailable when no matching card is visible. A highlighted stage indicates a configuration or observation change, including on idle lanes. It does not confirm that an effect processed sound.
+
+## Feature detection
+
+Run the x64 application as Administrator. Each inventory sample collects service registrations and states, process ancestry, readable service descendant arguments, named sections, events, mutants and semaphores, handle observations, audio host modules and endpoint topology hints. Live meters run separately. The JSON Vendor object contains the evidence, coverage errors, relationships and prerequisite results. **Review reports before sharing. Service child command lines can contain credentials or private paths.**
+
+The collector queries process snapshots for audio hosts, listed service processes, their descendants, audio application PIDs and explicitly requested holders. Scope is limited to observed processes and sessions. Directory and handle scans happen at different instants. Access restrictions, protected processes and short-lived objects can leave gaps. An access-denied section is remembered until restart. A reported publisher is the embedded signing certificate subject when available. Trust and catalog-only signatures are not verified. File metadata is cached by path and modification time. A software or root parent and zero topology connectors are virtual-device hints.
+
+**Related components** lists endpoint GUID matches and shared sections independently of profile files. GEN-001 compares service and configured effect file versions with the same signer. GEN-002 requires a positive render session meter, an endpoint GUID in the section name and complete observed audio-host handle coverage. GEN-003 flags an older potential client sharing a section with a service process. Shared service PIDs can represent multiple services. GEN-004 compares configured image paths against the last successful graph text or diagnostic JSON export in this run. These are investigation leads.
+
+### Profiles and controlled comparisons
+
+Place JSON files in profiles beside the executable. Remove the example to run with no profiles. One service name, signing subject substring or loaded module match is sufficient. Empty match arrays apply everywhere. The example is a claimed hypothesis. Expand a matched feature in the panel for individual green, red and grey checks. A red check creates FEAT-001. A green row means prerequisites met. The confidence word is supplied by the profile author. The inspector does not verify claims.
+
+1. With the feature off, choose **Learn feature**. Wait for the prompt, switch it on externally and click **Capture**.
+2. Select relevant rows, choose a profile or the default learned.json, enter a unique name and optionally generalize other GUIDs. **Preview JSON** validates the complete profile before **Save profile**. Keep the profile directory writable only by trusted users.
+3. Choose **Verify feature** while the feature is on. Select a feature and endpoint, turn it off externally and capture again. Only met-to-unmet transitions are marked TURNED RED. Repeat with controls to exclude unrelated background changes.
+
+Learning supports additional keys event, mutant, semaphore, process and absent for requirements beyond the basic schema. The {endpoint} token includes braces and {endpointBare} omits them. Wildcards use * and ?. Holder names must refer to the same full object in one namespace. Service rows learn the observed state, module rows learn the filename, and process rows learn the executable name. PID churn alone cannot establish feature behavior.

@@ -1,0 +1,23 @@
+{
+  "vendor": "Dolby",
+  "match": {
+    "publishers": ["Dolby"],
+    "services": ["DolbyDAXAPI"],
+    "modules": ["DolbyDax3Apo.dll"]
+  },
+  "features": [
+    {
+      "name": "Sound Radar", "confidence": "claimed", "scope": "system",
+      "needs": [
+        {"service":"DolbyDAXAPI","state":"Running"},
+        {"child":"DAX3API.exe"},
+        {"section":"MAPPING-FILE-*-SOUND-RADAR","holders":["audiodg","DAX3API"]},
+        {"versionEqual":["DAX3API.exe","DolbyDax3Apo.dll"]}
+      ]
+    },
+    {
+      "name": "Per-endpoint real-time memory", "confidence": "claimed", "scope": "endpoint",
+      "needs": [{"section":"MAPPING-FILE-{endpoint}_REALTIME_HT"}]
+    }
+  ]
+}

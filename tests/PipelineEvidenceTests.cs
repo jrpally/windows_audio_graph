@@ -7,6 +7,7 @@ internal static class PipelineEvidenceTests {
     static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr keys,IntPtr coordinates);
 
     public static void Run(){
+        FeatureTests.Run();
         for(int i=5;i<=12;i++){
             if(EndpointEffects.BaseSlot(i)!=i || EndpointEffects.BaseSlot(i+8)!=i)throw new Exception("Incorrect composite mode key");
         }

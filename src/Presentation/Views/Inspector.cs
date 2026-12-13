@@ -59,7 +59,7 @@ public sealed class Inspector : Window {
                 if(dialog.ShowDialog(this)==true){SnapshotExport.Save(dialog.FileName,report);sections.Saved(exported);}
             }catch(Exception e){MessageBox.Show(this,e.Message,"Graph export failed");}
         };
-        var save=new Button{Content="Export AI JSON",ToolTip="Export both diagrams, inventory, meters, trace evidence and QA history",Padding=freeze.Padding};bar.Children.Add(save);
+        var save=new Button{Content="Export AI JSON",ToolTip="Includes service child command lines, file paths and object names. Review for sensitive data before sharing.",Padding=freeze.Padding};bar.Children.Add(save);
         save.Click+=(_,_)=>{
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
             try{
@@ -76,26 +76,21 @@ public sealed class Inspector : Window {
         var trace=new CheckBox{Content="Enable ETW",ToolTip="Audio tracing requires elevation. Start before opening the stream.",Foreground=Brushes.White,Margin=new Thickness(8)};
         trace.Checked+=(_,_)=>{audioEvents.Start();trace.ToolTip="Requires elevation. "+audioEvents.Status;};
         trace.Unchecked+=(_,_)=>audioEvents.Dispose();bar.Children.Add(trace);
+        foreach(bool verify in new[]{false,true}){
+            var action=new Button{Content=verify?"Verify feature":"Learn feature",Padding=freeze.Padding};
+            action.Click+=(_,_)=>new FeatureWindow(this,verify).ShowDialog();
+            bar.Children.Add(action);
+        }
         bar.Children.Add(status);DockPanel.SetDock(details,Dock.Bottom);root.Children.Add(details);
         var tabs=new TabControl();root.Children.Add(tabs);
         
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
         tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;};
-        bool sampling=false;
-        live.Sampled+=async frame=>{sampledUtc=DateTime.UtcNow;signals=frame;if(!example)layout.SignalFrame(frame);captureLayout.SignalFrame(frame);
-            if(current is not { } target || sampling || frozen)return;
-            sampling=true;
-            try{
-                var sample=await Task.Run(()=>VendorEvidence.Refresh(target));
-                if(target!=current || frozen || stop.IsCancellationRequested)return;
-                sections.Update(sample);
-                target.Vendor=sample;
-                target.VendorComponents.RemoveAll(line=>!line.StartsWith("Service coverage"));
-                target.VendorComponents.AddRange(VendorEvidence.Lines(sample));
-                layout.UpdateVendor(sample);
-                UpdateProblems();
-            }catch(Exception error){status.Text="Vendor probe unavailable · "+error.Message;}
-            finally{sampling=false;}
+        live.Sampled+=frame=>{
+            sampledUtc=DateTime.UtcNow;
+            signals=frame;
+            if(!example)layout.SignalFrame(frame);
+            captureLayout.SignalFrame(frame);
         };
         details.Visibility=Visibility.Collapsed;
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
@@ -133,6 +128,8 @@ public sealed class Inspector : Window {
                     if(!frozen){
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
                         if(!frozen && !stop.IsCancellationRequested){
+                            if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2))Relations.Playback(sample,signals);
+                            Relations.SinceExport(sample,sections.Paths);
                             sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }

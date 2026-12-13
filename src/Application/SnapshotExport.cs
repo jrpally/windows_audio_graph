@@ -73,6 +73,7 @@ internal static class SnapshotExport {
             render.SignalFrame(readings);
             capture.SignalFrame(readings);
         }
+        Relations.Playback(snapshot,readings);
         DateTime? sampled=frame==null?null:DateTime.UtcNow;
         Save(path,plainText?GraphText.Create(snapshot,render,capture,readings,null,sampled,false,true)
             :Create(snapshot,render,capture,readings,sampledUtc:sampled));

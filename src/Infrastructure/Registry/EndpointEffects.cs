@@ -5,6 +5,7 @@ using Microsoft.Win32;
 namespace AudioInspector;
 internal sealed class AudioHostModules {
     readonly Dictionary<string,int> files=new(StringComparer.OrdinalIgnoreCase);
+    internal readonly List<(string Path,int Pid)> Observed=[];
     readonly List<string> gaps=new();
     public static AudioHostModules Inspect(){
         var result=new AudioHostModules();
@@ -13,7 +14,7 @@ internal sealed class AudioHostModules {
         foreach(var host in hosts){
             using(host)try{
                 foreach(ProcessModule module in host.Modules)
-                    result.files[Path.GetFullPath(module.FileName)]=host.Id;
+                    {result.files[Path.GetFullPath(module.FileName)]=host.Id;result.Observed.Add((module.FileName,host.Id));}
             }catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException){
                 result.gaps.Add($"PID {host.Id}: {e.Message}. Elevation may help; protected hosts can remain inaccessible");
             }

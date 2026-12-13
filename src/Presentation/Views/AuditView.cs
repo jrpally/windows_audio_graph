@@ -187,7 +187,7 @@ internal sealed class AuditView : DockPanel {
         if(latest!=null){
             foreach(var service in sample.Vendor.Services){
                 var old=latest.Vendor.Services.FirstOrDefault(v=>v.Name==service.Name);
-                if(old!=null && old!=service)history.Insert(0,new(sample.FinishedUtc,service.Name,"Related service","State or PID",
+                if(old!=null && (old.State!=service.State || old.Pid!=service.Pid))history.Insert(0,new(sample.FinishedUtc,service.Name,"Related service","State or PID",
                     $"{old.State} {old.Pid}",$"{service.State} {service.Pid}"));
             }
         }
