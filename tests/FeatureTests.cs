@@ -32,6 +32,8 @@ internal static class FeatureTests {
         }
         var errors=new List<string>();
         Assert(Profiles.Load(errors,Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Count==0&&errors.Count==0,"Missing folder rejected");
+        var hostPanel=new HostHandles(v);
+        Assert(hostPanel.Rows.Length==1 && hostPanel.Preview.Contains(channel) && hostPanel.Preview.Contains("child.exe") && hostPanel.Title.Contains("PID 12"),"Missing audio host preview or incorrect owner");
         Relations.Analyze(s);
         var meters=new Dictionary<string,Signal>{["session:test"]=new("Playback",0,2,3,48000,"Test","None",[])};
         Relations.Playback(s,meters);

@@ -206,6 +206,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         var endpoints=s.Nodes.Values.Where(n=>n.Kind=="Endpoint" && (all||n.State=="Active")
             && (s.Directions.GetValueOrDefault(n.Id)=="Capture")==capture).OrderBy(n=>n.Name).ToArray();
         Begin(720,1000);
+        var handles=new HostHandles(s.Vendor);
         resizeMeters=frame=>Live(s,all,select,capture,frame);
         double x=12;
         foreach(var endpoint in endpoints){
@@ -248,17 +249,26 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             int Y(int row){
                 if(capture && row==1160)return 38;
                 int y=row+80+growth*((row>440?1:0)+(row>650?1:0)+(row>880?1:0));
-                if(!capture)return y+sessionSpan-348;
-                return 1580+3*growth-y-(row is 440 or 650 or 880?growth:0);
+                if(!capture)return y+sessionSpan-322;
+                return 1606+3*growth-y-(row is 440 or 650 or 880?growth:0);
             }
-            int engineTop=Math.Min(Y(440),Y(880))-38;
-            var engineArea=new Rectangle{Fill=Brushes.Transparent,Width=width-12,Height=565+3*growth,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}};
+            int engineTop=Math.Min(Y(440),Y(880))-64;
+            var engineArea=new Rectangle{Fill=Brushes.Transparent,Width=width-12,Height=591+3*growth,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}};
             Panel.SetZIndex(engineArea,-2);
             Place(engineArea,x,engineTop);
-            var engineHeading=new TextBlock{Text="audiodg.exe · schematic · host association unknown",Foreground=Brushes.White,Background=Brushes.Black};
+            var engineHeading=new TextBlock{Text=handles.Title,Foreground=Brushes.White,Background=Brushes.Black,FontWeight=FontWeights.SemiBold};
+            var link=new TextBlock{Text=$"View named handles ({handles.Rows.Length})",TextDecorations=TextDecorations.Underline,Foreground=Brushes.DeepSkyBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
+            var previewLine=new TextBlock{Text=handles.Preview,Foreground=Brushes.LightSteelBlue,Background=Brushes.Black,Width=width-40,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=handles.Preview};
+            foreach(var item in new[]{link,previewLine}){
+                Inspectable(item,"Inspect audiodg named handles",()=>{if(Window.GetWindow(canvas) is Window window)handles.Open(window);else Explanation?.Invoke(handles.Coverage);});
+                Panel.SetZIndex(item,5);
+            }
+            Place(link,x+width-192,engineTop+13);
+            Place(previewLine,x+10,engineTop+36);
             Action inspectEngine=()=>Explanation?.Invoke($"Windows audio engine\nWindows can host software audio effects inside audiodg.exe. The dashed frame groups the stream, mode and endpoint stages for {endpoint.Name}.\n\nEvidence\nEndpoint meters measure signal at the device. Those readings do not identify which audio engine process handled this stream.");
             Inspectable(engineArea,"Audio engine frame",inspectEngine);
             Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
+            Panel.SetZIndex(engineHeading,5);
             Place(engineHeading,x+8,engineTop+13);
             Place(new TextBlock{Text=(capture?"Capture · ":"Render · ")+endpoint.Name+(capture?"    EFX → MFX → SFX":"    SFX → mode mix → MFX → mix → EFX"),FontSize=17,Foreground=Brushes.White},x+8,0);
             void Meter(Node node,double px,int y,bool stream){
