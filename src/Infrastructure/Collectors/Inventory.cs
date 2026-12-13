@@ -22,6 +22,7 @@ public static class Inventory {
             foreach(var line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
                 var f=line.TrimEnd('\r').Split('\t').Select(Uri.UnescapeDataString).ToArray();
                 if(f[0]=="error"){result.Problems.Add(string.Join(" · ",f.Skip(1))); continue;}
+                if(f.Length==4&&f[0]=="mediaTitle")result.MediaItems.Add(new(f[1],f[2],f[3]));
                 if(f.Length==2&&f[0]=="player")result.PlayingMediaApps.Add(f[1]);
                 if(f.Length==2&&f[0]=="players")result.PlayerStatus=f[1];
                 if(f[0]=="spec" && f.Length==4){

@@ -114,8 +114,23 @@ void playingMedia(){
         auto manager=request.GetResults();
         for(auto const& session:manager.GetSessions()){
             auto info=session.GetPlaybackInfo();
-            if(info && info.PlaybackStatus()==GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing)
-                row({L"player",wstring(session.SourceAppUserModelId().c_str())});
+            if(!info) continue;
+            auto status=info.PlaybackStatus();
+            bool playing=status==GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+            if(!playing && status!=GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused) continue;
+            wstring app(session.SourceAppUserModelId().c_str());
+            if(playing) row({L"player",app});
+            if(app.find(L"Microsoft.ZuneMusic_")!=0 && app.find(L"Microsoft.Media.Player")!=0 &&
+               app.find(L"Microsoft.ZuneVideo_")!=0 && _wcsicmp(app.c_str(),L"wmplayer.exe")!=0) continue;
+            wstring title;
+            try{
+                auto properties=session.TryGetMediaPropertiesAsync();
+                if(properties.wait_for(std::chrono::milliseconds(250))==winrt::Windows::Foundation::AsyncStatus::Completed){
+                    auto metadata=properties.GetResults();
+                    if(metadata) title=metadata.Title().c_str();
+                }
+            }catch(const winrt::hresult_error&){}
+            row({L"mediaTitle",app,playing?L"Playing":L"Paused",title});
         }
         row({L"players",L"Windows media controls sampled"});
     }catch(const winrt::hresult_error& e){

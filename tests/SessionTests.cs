@@ -43,6 +43,17 @@ internal static class SessionTests {
             SessionEvidence.Supplement(s,new([first,player],[],true));
             s.ChromeWindows=[new(123,900,[],"unknown"),new(456,900,[4,5],"observed"){WindowTitle="Private window",TabTitles=new(){[4]=ChromeIndicators.Title("First video - YouTube - Audio playing"),[5]="Second video"}}];
             diagram.Live(s,false,_=>{});
+            var media=new MediaItem("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic","Playing",@"C:\Private\Surround Test.wav");
+            s.MediaItems.Add(media);
+            diagram.Live(s,false,_=>{});
+            var mediaCard=view.Children.OfType<Border>().Single(b=>b.Tag as string=="media:session:player");
+            if(media.Caption()!=("Reported filename","Surround Test.wav")||
+                (media with{Title="Surround Test"}).Caption().Kind!="Media title"||
+                !mediaCard.ToolTip.ToString()!.Contains("Surround Test.wav")||
+                mediaCard.ToolTip.ToString()!.Contains("Private")||
+                System.Text.Json.JsonSerializer.Serialize(diagram.Export()).Contains("Surround Test.wav"))
+                throw new Exception("Media file display or privacy failure");
+            s.MediaItems.Clear();
             var labels=BrowserCards().Select(b=>((TextBlock)((StackPanel)b.Child).Children[0]).Text).ToArray();
             if(!labels.SequenceEqual(new[]{"First video - YouTube","Second video"})||
                 System.Text.Json.JsonSerializer.Serialize(s.ChromeWindows).Contains("Private window")||

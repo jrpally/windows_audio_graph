@@ -299,6 +299,34 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     map.Endpoint=endpoint.Id;
                 }
             }
+            if(!capture){
+                foreach(var item in s.MediaItems){
+                    var owners=s.Edges.Where(e=>s.Nodes[e.From].Kind=="Process"&&item.Matches(s.Nodes[e.From].Name))
+                        .Select(e=>e.To).ToHashSet();
+                    var routes=s.Edges.Where(e=>visible.Contains(e.To)&&owners.Contains(e.From)&&
+                        (item.State=="Playing"?s.Nodes[e.From].State=="Active":s.Nodes[e.From].State=="Inactive"))
+                        .Select(e=>e.From).Distinct().ToArray();
+                    if(routes.Length!=1||s.MediaItems.Count(m=>m.App==item.App&&m.State==item.State)!=1)continue;
+                    int index=Array.FindIndex(sessions,n=>n.Id==routes[0]);
+                    if(index<0)continue;
+                    var (kind,text)=item.Caption();
+                    string detail=$"{kind} · {item.State}\n{text}\nWindows media controls · {item.App}\nMatched by application. Windows does not verify the file path or audio session.";
+                    double px=x+swWidth*(index+.5)/sessions.Length;
+                    var body=new StackPanel{Margin=new Thickness(8)};
+                    body.Children.Add(new TextBlock{Text=kind+" · "+item.State,Foreground=Brushes.LightSteelBlue,TextAlignment=TextAlignment.Center});
+                    body.Children.Add(new TextBlock{Text=text,Foreground=Brushes.White,FontSize=15,FontWeight=FontWeights.SemiBold,
+                        TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,LineHeight=20,MaxHeight=60,TextTrimming=TextTrimming.CharacterEllipsis});
+                    var card=new Border{Width=lane-18,CornerRadius=new CornerRadius(8),BorderThickness=new Thickness(1.7),
+                        BorderBrush=Ink(item.State=="Playing"?Green:Gray),Background=Ink("#08111B"),ToolTip=detail,Child=body};
+                    card.Measure(new Size(card.Width,double.PositiveInfinity));
+                    card.Height=Math.Ceiling(card.DesiredSize.Height);
+                    map.Box(px,globalTop+30,card.Width,card.Height,kind,item.State);
+                    Inspectable(card,kind,()=>Explanation?.Invoke(detail));
+                    Place(card,px-card.Width/2,globalTop+30);
+                    Blocks.Attach("media:"+routes[0],card);
+                    offset=Math.Max(offset,globalTop+(int)card.Height+10);
+                }
+            }
             double width=swWidth+extra;
             canvas.Width=Math.Max(canvas.Width,x+width+10);
             double center=x+swWidth/2,branch=x+swWidth+lane/2;

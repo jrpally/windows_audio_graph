@@ -3,6 +3,7 @@ public record Node(string Id,string Kind,string Name,string State,string Source,
 public record Edge(string From,string To,string Relation);
 public record Assignment(string Endpoint,string Stage,string PathType,string Form,int Slot,string Clsid,string Name,string? Dll,string[] Modes,string Runtime);
 public sealed class Snapshot {
+    [System.Text.Json.Serialization.JsonIgnore] public List<MediaItem> MediaItems {get;}=[];
     public List<string> PlayingMediaApps {get;}=[];
     public string PlayerStatus {get;set;}="Windows media controls unavailable";
     public ChromeWindow[] ChromeWindows {get;set;}=[];
