@@ -16,6 +16,7 @@ internal sealed class AuditView : DockPanel {
     readonly TextBox search=new(){Width=175,Margin=new Thickness(5),Padding=new Thickness(4)};
     readonly TextBlock status=new(){Foreground=Brushes.LightSteelBlue,Margin=new Thickness(8),TextWrapping=TextWrapping.Wrap};
     readonly ComboBox devices=new(){Width=240,Margin=new Thickness(4),DisplayMemberPath="Name",SelectedValuePath="Id"};
+    readonly ComboBox expectedFx=new(){ItemsSource=new[]{"Any","Enabled","Disabled"},SelectedIndex=0,Margin=new Thickness(4),MinWidth=95,ToolTip="Test expectation only. This does not change Windows settings."};
     readonly TextBox expected=new(){Width=155,Margin=new Thickness(4),Padding=new Thickness(4)};
     readonly TextBlock verdict=new(){Foreground=Brushes.LightSteelBlue,Margin=new Thickness(8),TextWrapping=TextWrapping.Wrap};
     readonly TabControl pages=new();
@@ -58,6 +59,9 @@ internal sealed class AuditView : DockPanel {
         expectation.Children.Add(devices);
         expectation.Children.Add(new TextBlock{Text="Expected effect or vendor",Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center});
         expectation.Children.Add(expected);
+        expectation.Children.Add(new TextBlock{Text="Expected enhancements",VerticalAlignment=VerticalAlignment.Center,Foreground=Brushes.White});
+        expectation.Children.Add(expectedFx);
+        expectedFx.SelectionChanged+=(_,_)=>CheckExpected();
         expected.TextChanged+=(_,_)=>CheckExpected();
         devices.SelectionChanged+=(_,_)=>CheckExpected();
         SetDock(verdict,Dock.Top);
@@ -229,8 +233,9 @@ internal sealed class AuditView : DockPanel {
     }
 
     void CheckExpected(){
-        verdict.Text=latest!=null && devices.SelectedValue is string id && expected.Text.Trim().Length>0
-            ? EffectAudit.Expected(latest,id,expected.Text.Trim()) : "";
+        if(latest==null || devices.SelectedValue is not string id){verdict.Text="";return;}
+        verdict.Text=Enhancements.Guidance(latest,id,expectedFx.SelectedItem as string??"Any")+
+            (expected.Text.Trim().Length>0?"\n"+EffectAudit.Expected(latest,id,expected.Text.Trim()):"");
     }
 
     void Refresh(){
@@ -254,11 +259,11 @@ internal sealed class AuditView : DockPanel {
         status.Text=$"{latest.FinishedUtc:HH:mm:ss} UTC · {history.Count} events · {effectRows.Count} assignments · {latest.Diagnostics.Count} checks flagged · {reference}\nInventory sampled every ~3 seconds. DLL presence alone cannot confirm APO execution.";
     }
 
-    internal object Export()=>new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
+    internal object Export()=>new{Expected=expected.Text,ExpectedEnhancements=expectedFx.SelectedItem,Endpoint=devices.SelectedValue,Result=verdict.Text,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
 
     void Save(){
         if(latest==null)return;
-        var report=new{Expected=expected.Text,Endpoint=devices.SelectedValue,Result=verdict.Text,Inventory=latest,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
+        var report=new{Expected=expected.Text,ExpectedEnhancements=expectedFx.SelectedItem,Endpoint=devices.SelectedValue,Result=verdict.Text,Inventory=latest,Routes=routeRows.ToArray(),Baseline=baseline,Changes=differences,Timeline=history.ToArray()};
         var exported=latest.Vendor;
         var json=JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true});
         var dialog=new SaveFileDialog{FileName=$"AudioQA-{DateTime.Now:yyyyMMdd-HHmmss}.json",Filter="JSON report|*.json"};

@@ -142,6 +142,7 @@ internal static class AuditHistory {
                 var rightSpecs=current.Specifications.GetValueOrDefault(id)??new();
                 if(before!=null && after!=null){
                     foreach(var key in leftSpecs.Keys.Union(rightSpecs.Keys)){
+                        if(key is Enhancements.Key or "FxProperties Disable_SysFx")continue;
                         var oldValue=leftSpecs.GetValueOrDefault(key);
                         var newValue=rightSpecs.GetValueOrDefault(key);
                         if(oldValue!=newValue)yield return Row(key,oldValue,newValue);

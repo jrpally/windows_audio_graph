@@ -211,7 +211,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
         double x=12;
         foreach(var endpoint in endpoints){
             map.Endpoint=endpoint.Id;
-            context=(capture?"Capture device: ":"Playback device: ")+endpoint.Name;
+            var policy=Enhancements.Guidance(s,endpoint.Id);
+            context=(capture?"Capture device: ":"Playback device: ")+endpoint.Name+"\n"+policy;
             var attached=s.Edges.Where(e=>e.To==endpoint.Id).Select(e=>s.Nodes[e.From]).ToArray();
             var sessions=attached.Where(n=>n.Kind=="Session").ToArray();
             var effects=s.Effects.Where(p=>p.Value.Endpoint==endpoint.Id).ToArray();
@@ -265,7 +266,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             }
             Place(link,x+width-162,engineTop+13);
             Place(previewLine,x+width-162,engineTop+33);
-            Action inspectEngine=()=>Explanation?.Invoke($"Windows audio engine\nWindows can host software audio effects inside audiodg.exe. The dashed frame groups the stream, mode and endpoint stages for {endpoint.Name}.\n\nEvidence\nEndpoint meters measure signal at the device. Those readings do not identify which audio engine process handled this stream.");
+            Action inspectEngine=()=>Explanation?.Invoke($"Windows audio engine\nWindows can host software audio effects inside audiodg.exe. The dashed frame groups the stream, mode and endpoint stages for {endpoint.Name}.\n{policy}\n\nEvidence\nEndpoint meters measure signal at the device. Those readings do not identify which audio engine process handled this stream.");
             Inspectable(engineArea,"Audio engine frame",inspectEngine);
             Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
             Panel.SetZIndex(engineHeading,5);
@@ -307,8 +308,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     _=>"Windows handles this stage in software."
                 });
                 if(inactive)role+=" This lane has no active stream. The assignments below describe the device configuration.";
-                Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n"+
-                    (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>$"{p.Value.Name} ({p.Value.Form}) — {p.Value.Runtime}")))));
+                Inspectable(border,stage+" "+path,()=>Explanation?.Invoke($"{stage} · {path}\n{role}\nDevice: {endpoint.Name}\n{policy}\n"+
+                    (items.Length==0?"No effect assignment was observed for this stage.":string.Join("\n",items.Select(p=>Enhancements.Describe(p.Value))))));
                 map.Box(px,y,widthHint,stageHeight,stage,inactive?path+" · no stream, no instance":path,items.Select(p=>p.Key).ToArray());
                 Alerts.Mark(border,endpoint.Id,path,stage);
                 Place(border,px-widthHint/2,y);
@@ -402,7 +403,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 Card(mx,Y(550),lane-18,"Mix per processing mode",mode);
                 Stage("MFX",Y(650),mx,"Software",246,laneId:mode);
             }
-            Card(center,Y(765),250,"Mix","Shared path · inferred");
+            Card(center,Y(765),300,"Mix","Inferred · Enhancements: "+Enhancements.State(s,endpoint.Id),key:endpoint.Id+"|shared-mix");
             Stage("EFX",Y(880),center,"Software",250);
             if(offload){
                 if(!sessions.Any(Offloaded))OffloadBranch(endpoint.Id,false);
@@ -412,7 +413,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 foreach(var (stage,y) in new[]{("SFX",440),("MFX",650),("EFX",880)})Stage(stage,Y(y),branch+(offload?lane:0),"Keyword",230);
             Card(center,Y(982),260,"Kernel streaming","Unknown · pins not observed");
             Card(center,Y(1060),260,"Driver / DSP","Unknown · binding not observed");
-            Card(center,endY,Math.Max(350,TextWidth(endpoint.Name)),endpoint.Name,endpoint.State+" endpoint",endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),key:"meter:"+endpoint.Id,inventoryIds:[endpoint.Id]);
+            Card(center,endY,Math.Max(350,TextWidth(endpoint.Name)),endpoint.Name,endpoint.State+" · Enhancements: "+Enhancements.State(s,endpoint.Id),endpoint.State=="Active"?Green:Gray,()=>select(endpoint.Id),key:"meter:"+endpoint.Id,inventoryIds:[endpoint.Id]);
             Meter(endpoint,center,endY,false);
             canvas.Height=Math.Max(canvas.Height,capture?procY+90:endY+380);
             {
@@ -426,7 +427,7 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                 vendorPanels.Add(vendor);
                 Place(vendor,x,capture?procY+100:endY+365);
                 vendor.Background=Brushes.Transparent;
-                Inspectable(vendor,"Related components",()=>Explanation?.Invoke($"Related components\nThese services, programs and shared memory names may help control device features. They are listed separately because a name match alone cannot prove they process sound.\nDevice: {endpoint.Name}\n"+string.Join("\n",VendorEvidence.Lines(s.Vendor).Where(line=>s.Vendor.Related(endpoint.Id,line)))));
+                Inspectable(vendor,"Related components",()=>Explanation?.Invoke($"Related components\nThese services, programs and shared memory names may help control device features. They are listed separately because a name match alone cannot prove they process sound.\nDevice: {endpoint.Name}\n{policy}\n"+string.Join("\n",VendorEvidence.Lines(s.Vendor).Where(line=>s.Vendor.Related(endpoint.Id,line)))));
                 Blocks.Attach("vendor:"+endpoint.Id,vendor);
             }
             x+=width+24;

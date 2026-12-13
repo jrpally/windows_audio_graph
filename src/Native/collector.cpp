@@ -118,6 +118,15 @@ int collect(){
                ok(props->GetValue(PKEY_Device_FriendlyName,&value),L"Endpoint name",id.str()) && value.vt==VT_LPWSTR && value.pwszVal) name=value.pwszVal;
             PropVariantClear(&value);
             specifications(props.Get(),id.str());
+            PROPVARIANT setting{};
+            HRESULT readFx=props?props->GetValue(PKEY_AudioEndpoint_Disable_SysFx,&setting):E_ACCESSDENIED;
+            wchar_t reason[80]{};
+            if(FAILED(readFx))swprintf_s(reason,L"unreadable (0x%08X)",static_cast<unsigned>(readFx));
+            else if(setting.vt==VT_EMPTY)swprintf_s(reason,L"property absent");
+            else if(setting.vt!=VT_UI4)swprintf_s(reason,L"unexpected type %u",static_cast<unsigned>(setting.vt));
+            row({L"spec",id.str(),L"PKEY_AudioEndpoint_Disable_SysFx",
+                SUCCEEDED(readFx)&&setting.vt==VT_UI4?std::to_wstring(setting.ulVal):wstring(reason)});
+            PropVariantClear(&setting);
             ComPtr<IDeviceTopology> topology;
             UINT connectors{};
             if(SUCCEEDED(device->Activate(__uuidof(IDeviceTopology),CLSCTX_ALL,nullptr,(void**)topology.GetAddressOf())) &&

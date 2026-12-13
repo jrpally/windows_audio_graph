@@ -14,6 +14,25 @@ internal static class FeatureTests {
         s.Add(new("session:test","Session","App","Active","Test",""));
         s.Edges.Add(new("session:test",id,"Endpoint association"));
         s.Effects["fx"]=new(id,"SFX","Software","Classic",5,"class","Effect","test.dll",[],"Configured");
+        s.Specifications[id]=new(){[Enhancements.Key]="1",["FxProperties Disable_SysFx"]="0"};
+        Enhancements.Record(s);
+        Assert(Enhancements.State(s,id)=="Disabled"&&s.Diagnostics.Any(d=>d.Rule=="FX-001"),"Explicit endpoint value must take priority");
+        Assert(Enhancements.Guidance(s,id,"Enabled").Contains("Mismatch"),"Expected enhancement mismatch not shown");
+        var reportFx=InspectorReport.Create(s,id,"",new Dictionary<string,Signal>());
+        Assert(reportFx.Fields.Any(f=>f.Label=="SFX configuration"&&f.Value.Contains("slot 5"))&&
+            reportFx.Fields.Any(f=>f.Label=="MFX configuration"&&f.Value.Contains("No assignment")),"Stage configuration missing");
+        var other=new Snapshot();
+        other.Directions[id]="Render";
+        other.Add(s.Nodes[id]);
+        other.Specifications[id]=new(){[Enhancements.Key]="0"};
+        Enhancements.Record(other);
+        Assert(Enhancements.State(other,id)=="Enabled"&&AuditHistory.Compare(s,other).Any(c=>c.Property==Enhancements.Label),"Setting change missing");
+        other.Specifications[id][Enhancements.Key]="unreadable";
+        Assert(Enhancements.Guidance(other,id,"Disabled").Contains("Cannot verify"),"Unknown reported as disabled");
+        other.Specifications[id][Enhancements.Key]="property absent";
+        Assert(Enhancements.State(other,id)=="Unknown","Missing property assumed enabled");
+        other.Specifications[id]["FxProperties Disable_SysFx"]="1";
+        Assert(Enhancements.Read(other,id)=="Disabled (registry)","Missing fallback label");
         var v=s.Vendor;
         v.ServiceComplete=v.ProcessComplete=v.ModuleComplete=true;
         var now=DateTime.UtcNow;

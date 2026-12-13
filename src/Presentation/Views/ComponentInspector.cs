@@ -122,6 +122,23 @@ internal sealed record InspectorReport(string Name,string Kind,DateTime Observed
         }
         if(snapshot!=null && node!=null){
             string? endpoint=snapshot.Effects.GetValueOrDefault(node.Id)?.Endpoint;
+            string? deviceId=node.Kind=="Endpoint"?node.Id:endpoint??snapshot.Edges.FirstOrDefault(e=>e.From==node.Id&&e.Relation=="Endpoint association")?.To;
+            if(deviceId!=null){
+                var guidance=Enhancements.Guidance(snapshot,deviceId);
+                if(node.Kind!="Endpoint")fields.Add(new(Enhancements.Label,Enhancements.Read(snapshot,deviceId)));
+                summary.Add(new("Shared-mode setting",guidance));
+                checks.Add(new("Enhancement test",guidance));
+                var spec=snapshot.Specifications.GetValueOrDefault(deviceId);
+                technical.Add(new(Enhancements.Key,(spec?.GetValueOrDefault(Enhancements.Key)??"Unavailable")+" · 0 enabled, 1 disabled"));
+                if(spec?.GetValueOrDefault("FxProperties Disable_SysFx") is string flag)
+                    technical.Add(new("FxProperties Disable_SysFx",flag));
+                if(node.Kind=="Endpoint"){
+                    foreach(var level in new[]{"SFX","MFX","EFX"}){
+                        var configured=snapshot.Effects.Values.Where(a=>a.Endpoint==deviceId&&(a.Stage==level||level=="SFX"&&a.Stage=="LFX"||level=="EFX"&&a.Stage=="GFX"));
+                        fields.Add(new(level+" configuration",string.Join("\n",configured.Select(Enhancements.Describe).DefaultIfEmpty("No assignment observed"))));
+                    }
+                }
+            }
             foreach(string issue in snapshot.Problems.Where(p=>p.Contains(node.Id,StringComparison.OrdinalIgnoreCase) || (endpoint!=null && p.Contains(endpoint,StringComparison.OrdinalIgnoreCase))).Distinct())
                 checks.Add(new("Inventory finding",issue));
         }

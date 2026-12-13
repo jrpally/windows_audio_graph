@@ -143,3 +143,9 @@ Learning supports additional keys event, mutant, semaphore, process and absent f
 Turn on **audiodg traffic** in the toolbar to open a live ETW view. It starts disabled, independently of audio stream tracing. Only rows with one audiodg.exe endpoint and a different process are displayed. ALPC pairs use a message ID. RPC pairs require the same nonempty activity ID, interface and operation. Both require compatible timestamps within two seconds. These are correlations, not proof of a specific APO or device. RPC calls can use ALPC, so do not sum the counts.
 
 Trace providers can emit system-wide metadata. Only bounded pending metadata is used for pairing. No message bodies are displayed or exported. Missing process observations, restricted ETW providers, missing correlation IDs and event loss can hide communication. Named pipe I/O is outside this view. Active process pairs are included in Export AI JSON under AudioHostTraffic while enabled. Freeze pauses pairing. Unchecking the option clears the view and disposes its own trace sessions.
+
+### Checking sound enhancements
+
+Look at Mix and the endpoint card on either graph. Select the endpoint for SFX, MFX and EFX assignments by path, slot, form, configured modes and module observation. In Diagnostics, select the device and choose Expected enhancements (Any, Enabled or Disabled). This compares a test expectation without changing Windows. Use Enabled for shared-mode effect testing and Disabled for an effects-off baseline. FX-001 flags configured software effects when the setting is disabled.
+
+The inspector reads PKEY_AudioEndpoint_Disable_SysFx (0 enabled, 1 disabled). When absent, a matching FxProperties DWORD can supply a labeled registry fallback. Missing or unreadable evidence stays unknown. This endpoint setting does not establish individual effect execution, hardware DSP state, or an exclusive stream path.

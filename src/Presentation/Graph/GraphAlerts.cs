@@ -50,7 +50,7 @@ internal sealed class GraphAlerts {
                 }
             }else if(change.EndpointId is string id && (change.Effect!=null ||
                 change.Property is "Device connected" or "Device enabled" or "Device disabled" or "Device disconnected"
-                    or "Endpoint first seen" or "Endpoint no longer observed" or "Media offload" or "Device name"))
+                    or "Endpoint first seen" or "Endpoint no longer observed" or "Media offload" or "Device name" or Enhancements.Label))
                 Add(id,change.Effect);
         }
         recent.InsertRange(0,batch.OrderByDescending(a=>a.Event.Property=="Effect assigned"));

@@ -84,6 +84,10 @@ internal static class EndpointEffects {
         var path=@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\"+flow+@"\"+device.ToString("B")+@"\FxProperties";
         using var fx=machine.OpenSubKey(path);
         if(fx==null)return;
+        if(fx.GetValue("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5") is int flag){
+            if(!s.Specifications.TryGetValue(endpoint,out var fields))s.Specifications[endpoint]=fields=new();
+            fields["FxProperties Disable_SysFx"]=flag.ToString();
+        }
         foreach(int slot in new[]{1,2}.Concat(Enumerable.Range(5,16))){
             int stage=BaseSlot(slot);
             var position=stage switch{1=>"LFX",2=>"GFX",5 or 8 or 11=>"SFX",6 or 9 or 12=>"MFX",_=>"EFX"};
