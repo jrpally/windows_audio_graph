@@ -256,15 +256,15 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             var engineArea=new Rectangle{Fill=Brushes.Transparent,Width=width-12,Height=591+3*growth,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}};
             Panel.SetZIndex(engineArea,-2);
             Place(engineArea,x,engineTop);
-            var engineHeading=new TextBlock{Text=handles.Title,Foreground=Brushes.White,Background=Brushes.Black,FontWeight=FontWeights.SemiBold};
-            var link=new TextBlock{Text=$"View named handles ({handles.Rows.Length})",TextDecorations=TextDecorations.Underline,Foreground=Brushes.DeepSkyBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
-            var previewLine=new TextBlock{Text=handles.Preview,Foreground=Brushes.LightSteelBlue,Background=Brushes.Black,Width=width-40,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=handles.Preview};
+            var engineHeading=new TextBlock{Text=handles.Title+"\nEndpoint link unknown",ToolTip="Schematic · host to endpoint association unverified",Foreground=Brushes.White,Background=Brushes.Black,FontWeight=FontWeights.SemiBold};
+            var link=new TextBlock{Text=$"Named handles ({handles.Rows.Length})",TextDecorations=TextDecorations.Underline,Foreground=Brushes.DeepSkyBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
+            var previewLine=new TextBlock{Text=handles.Preview,Foreground=Brushes.LightSteelBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
             foreach(var item in new[]{link,previewLine}){
                 Inspectable(item,"Inspect audiodg named handles",()=>{if(Window.GetWindow(canvas) is Window window)handles.Open(window);else Explanation?.Invoke(handles.Coverage);});
                 Panel.SetZIndex(item,5);
             }
-            Place(link,x+width-192,engineTop+13);
-            Place(previewLine,x+10,engineTop+36);
+            Place(link,x+width-162,engineTop+13);
+            Place(previewLine,x+width-162,engineTop+33);
             Action inspectEngine=()=>Explanation?.Invoke($"Windows audio engine\nWindows can host software audio effects inside audiodg.exe. The dashed frame groups the stream, mode and endpoint stages for {endpoint.Name}.\n\nEvidence\nEndpoint meters measure signal at the device. Those readings do not identify which audio engine process handled this stream.");
             Inspectable(engineArea,"Audio engine frame",inspectEngine);
             Inspectable(engineHeading,"Windows audio engine details",inspectEngine);
