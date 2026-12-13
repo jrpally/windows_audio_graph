@@ -137,3 +137,9 @@ Place JSON files in profiles beside the executable. Remove the example to run wi
 3. Choose **Verify feature** while the feature is on. Select a feature and endpoint, turn it off externally and capture again. Only met-to-unmet transitions are marked TURNED RED. Repeat with controls to exclude unrelated background changes.
 
 Learning supports additional keys event, mutant, semaphore, process and absent for requirements beyond the basic schema. The {endpoint} token includes braces and {endpointBare} omits them. Wildcards use * and ?. Holder names must refer to the same full object in one namespace. Service rows learn the observed state, module rows learn the filename, and process rows learn the executable name. PID churn alone cannot establish feature behavior.
+
+### Optional audiodg traffic
+
+Turn on **audiodg traffic** in the toolbar to open a live ETW view. It starts disabled, independently of audio stream tracing. Only rows with one audiodg.exe endpoint and a different process are displayed. ALPC pairs use a message ID. RPC pairs require the same nonempty activity ID, interface and operation. Both require compatible timestamps within two seconds. These are correlations, not proof of a specific APO or device. RPC calls can use ALPC, so do not sum the counts.
+
+Trace providers can emit system-wide metadata. Only bounded pending metadata is used for pairing. No message bodies are displayed or exported. Missing process observations, restricted ETW providers, missing correlation IDs and event loss can hide communication. Named pipe I/O is outside this view. Active process pairs are included in Export AI JSON under AudioHostTraffic while enabled. Freeze pauses pairing. Unchecking the option clears the view and disposes its own trace sessions.

@@ -14,6 +14,7 @@ public sealed class Inspector : Window {
     readonly PipelineDiagram layout,captureLayout;
     readonly Canvas captureCanvas=new(){Background=Brushes.Black};
     readonly AudioEvents audioEvents=new();
+    readonly TrafficView traffic=new();
     readonly ListBox issues=new();
     readonly ListBox streams=new(){Background=Brushes.Black,Foreground=Brushes.LightSteelBlue};
     Dictionary<string,Signal> signals=new();
@@ -35,7 +36,7 @@ public sealed class Inspector : Window {
         var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
         var bar=new WrapPanel();DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
-        freeze.Click+=(_,_)=>{frozen=!frozen;if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
+        freeze.Click+=(_,_)=>{frozen=!frozen;traffic.Pause(frozen);if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
         var sections=new SectionHistory();
         var audit=new AuditView();
         audit.Changed+=(before,after,changes)=>{
@@ -60,7 +61,7 @@ public sealed class Inspector : Window {
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
             try{
                 var exported=current.Vendor;
-                var json=SnapshotExport.Create(current,layout,captureLayout,signals,audioEvents,audit.Export(),example,includeInactive,sampledUtc,frozen);
+                var json=SnapshotExport.Create(current,layout,captureLayout,signals,audioEvents,audit.Export(),example,includeInactive,sampledUtc,frozen,traffic.Report());
                 var dialog=new SaveFileDialog{Filter="Audio diagnostics JSON|*.json",FileName=$"AudioGraph-AI-{DateTime.Now:yyyyMMdd-HHmmss}.json"};
                 if(dialog.ShowDialog(this)==true){SnapshotExport.Save(dialog.FileName,json);sections.Saved(exported);}
             }catch(Exception e){MessageBox.Show(this,e.Message,"JSON export failed");}
@@ -81,7 +82,7 @@ public sealed class Inspector : Window {
         var tabs=new TabControl();root.Children.Add(tabs);
         
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
-        tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;};
+        tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0||ReferenceEquals((tabs.SelectedItem as TabItem)?.Content,traffic)?Visibility.Collapsed:Visibility.Visible;};
         live.Sampled+=frame=>{
             sampledUtc=DateTime.UtcNow;
             signals=frame;
@@ -98,11 +99,24 @@ public sealed class Inspector : Window {
 
         audit.Inspect+=id=>{if(current==null)return;selection=id;explanation=null;ShowDetails(current);OpenComponent();};
         tabs.Items.Add(new TabItem{Header="Diagnostics",Content=audit});
+        var ipc=new CheckBox{Content="audiodg traffic",Foreground=Brushes.White,Margin=new Thickness(8),VerticalAlignment=VerticalAlignment.Center,
+            ToolTip="Optional ETW correlation for audiodg.exe only. Turning off stops the sessions and clears the traffic list."};
+        var ipcTab=new TabItem{Header="audiodg traffic",Content=traffic,Visibility=Visibility.Collapsed};
+        tabs.Items.Add(ipcTab);
+        bar.Children.Insert(bar.Children.IndexOf(trace)+1,ipc);
+        ipc.Checked+=(_,_)=>{
+            try{traffic.Start(current?.Vendor);ipcTab.Visibility=Visibility.Visible;tabs.SelectedItem=ipcTab;}
+            catch(Exception e){ipc.IsChecked=false;MessageBox.Show(this,e.Message,"Traffic unavailable");}
+        };
+        ipc.Unchecked+=(_,_)=>{
+            if(tabs.SelectedItem==ipcTab)tabs.SelectedIndex=1;
+            ipcTab.Visibility=Visibility.Collapsed;traffic.Dispose();
+        };
         var eventLog=new Button{Content="Event history",Padding=freeze.Padding};
         bar.Children.Add(eventLog);
         eventLog.Click+=(_,_)=>{tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>t.Content==audit);audit.ShowTimeline();};
         var wake=new SemaphoreSlim(0,1);
-        Closed+=(_,_)=>{stop.Cancel();audioEvents.Dispose();};
+        Closed+=(_,_)=>{stop.Cancel();traffic.Dispose();audioEvents.Dispose();};
         Loaded+=async (_,_)=>{
             while(!stop.IsCancellationRequested){
                 try{
@@ -126,7 +140,7 @@ public sealed class Inspector : Window {
                         if(!frozen && !stop.IsCancellationRequested){
                             if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2))Relations.Playback(sample,signals);
                             Relations.SinceExport(sample,sections.Paths);
-                            sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
+                            traffic.Update(sample.Vendor);sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }
                     }

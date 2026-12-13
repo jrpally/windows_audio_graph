@@ -32,6 +32,30 @@ internal static class FeatureTests {
         }
         var errors=new List<string>();
         Assert(Profiles.Load(errors,Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString())).Count==0&&errors.Count==0,"Missing folder rejected");
+        using(var disabled=new HostTraffic())Assert(disabled.Report()==null,"Traffic must start disabled");
+        var pairs=new TrafficPairs();
+        pairs.Update(v);
+        pairs.Observe("ALPC","1",true,10,now);
+        pairs.Observe("ALPC","1",false,11,now);
+        pairs.Observe("ALPC","2",true,12,now);
+        pairs.Observe("ALPC","2",false,12,now);
+        Assert(pairs.Report("").Rows.Length==0,"Non-host or loopback traffic leaked");
+        pairs.Observe("ALPC","3",true,12,now);
+        pairs.Observe("ALPC","3",false,10,now.AddMilliseconds(4));
+        pairs.Observe("RPC","4",false,12,now.AddMilliseconds(3));
+        pairs.Observe("RPC","4",true,11,now);
+        pairs.Observe("RPC","",true,12,now);
+        var report=pairs.Report("");
+        Assert(report.Rows.Length==2&&report.Rows.All(r=>r.HostPid==12)&&report.Unresolved==1&&
+            report.Rows.Any(r=>r.PeerPid==10&&r.Direction.StartsWith("Outbound"))&&report.Rows.Any(r=>r.PeerPid==11&&r.Direction.StartsWith("Inbound")),"Incorrect host traffic attribution");
+        pairs.Observe("ALPC","5",true,12,now);
+        pairs.ClearPending();
+        pairs.Observe("ALPC","5",false,10,now);
+        Assert(pairs.Report("").Rows.All(r=>r.Count==1),"Traffic paired across a pause");
+        var reused=new VendorSample();
+        reused.Tree.AddRange(v.Tree.Select(p=>p.Pid==12?p with{StartUtc=now.AddSeconds(1)}:p));
+        pairs.Update(reused);
+        Assert(pairs.Report("").Rows.Length==0,"Traffic retained across PID reuse");
         var hostPanel=new HostHandles(v);
         Assert(hostPanel.Rows.Length==1 && hostPanel.Preview=="1 section" && hostPanel.Rows[0].Name==channel && hostPanel.Rows[0].Pid==12 && hostPanel.Title.Contains("PID 12"),"Missing audio host preview or incorrect owner");
         Relations.Analyze(s);

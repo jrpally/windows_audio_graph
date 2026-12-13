@@ -14,7 +14,7 @@ internal static class SnapshotExport {
 
     internal static string Create(Snapshot snapshot,PipelineDiagram render,PipelineDiagram capture,
         IReadOnlyDictionary<string,Signal> meters,AudioEvents? trace=null,object? audit=null,
-        bool synthetic=false,bool includeInactive=true,DateTime? sampledUtc=null,bool frozen=false){
+        bool synthetic=false,bool includeInactive=true,DateTime? sampledUtc=null,bool frozen=false,TrafficReport? traffic=null){
         var root=JsonSerializer.SerializeToNode(snapshot)!.AsObject();
         root["SchemaVersion"]="GraphAudio/1.0";
         root["ExportedUtc"]=DateTime.UtcNow;
@@ -40,6 +40,7 @@ internal static class SnapshotExport {
             Sessions=snapshot.Nodes.Values.Where(n=>n.Kind=="Session" && n.Id.StartsWith("session:"))
                 .ToDictionary(n=>n.Id,n=>trace?.Find(n.Id[8..])),Events=trace?.StreamDetails()
         });
+        if(traffic!=null)root["AudioHostTraffic"]=JsonSerializer.SerializeToNode(traffic);
         root["QA"]=JsonSerializer.SerializeToNode(audit);
         return root.ToJsonString(Options);
     }
