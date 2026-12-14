@@ -154,6 +154,16 @@ internal static class PipelineEvidenceTests {
                 host.UpdateLayout();
                 if(Math.Abs(scroll.VerticalOffset-start)>1.5)throw new Exception("Reverse drag failed");
             }
+            using(var graphPng=new System.IO.MemoryStream())
+            using(var graphJpg=new System.IO.MemoryStream()){
+                GraphImage.WritePng(panCanvas,scroll,true,graphPng);
+                GraphImage.WriteJpeg(graphPng,graphJpg);
+                Console.WriteLine($"Graph PNG {graphPng.Length} bytes, JPG {graphJpg.Length} bytes");
+                graphJpg.Position=0;
+                var photo=System.Windows.Media.Imaging.BitmapFrame.Create(graphJpg);
+                if(photo.PixelWidth!=Math.Ceiling(panCanvas.RenderSize.Width*System.Windows.Media.VisualTreeHelper.GetDpi(panCanvas).DpiScaleX))
+                    throw new Exception("JPG resized graph");
+            }
             panCanvas.Children.Clear();
             panCanvas.Background=System.Windows.Media.Brushes.Black;
             panCanvas.Width=1800;
@@ -177,6 +187,15 @@ internal static class PipelineEvidenceTests {
                     int x=(int)((full?240:10)*decoded.DpiX/96);
                     int y=(int)((full?640:10)*decoded.DpiY/96);
                     decoded.CopyPixels(new Int32Rect(x,y,1,1),pixel,4,0);
+                    using var jpg=new System.IO.MemoryStream();
+                    GraphImage.WriteJpeg(png,jpg);
+                    jpg.Position=0;
+                    var jpeg=new System.Windows.Media.Imaging.JpegBitmapDecoder(jpg,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
+                    var rgb=new System.Windows.Media.Imaging.FormatConvertedBitmap(jpeg,System.Windows.Media.PixelFormats.Bgra32,null,0);
+                    var sample=new byte[4];
+                    rgb.CopyPixels(new Int32Rect(x,y,1,1),sample,4,0);
+                    if(rgb.PixelWidth!=decoded.PixelWidth||rgb.PixelHeight!=decoded.PixelHeight||sample[2]<235||sample[0]>25)
+                        throw new Exception("JPEG crop or color mismatch");
                     if(pixel[2]!=255)throw new Exception($"Missing PNG marker, full={full}, scale={scale}");
                 }
             }

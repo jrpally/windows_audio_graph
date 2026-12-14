@@ -38,7 +38,7 @@ internal sealed class PngChunks(Stream destination):Stream {
         BinaryPrimitives.WriteInt32BigEndian(header[4..],(int)Math.Round(dpiY/0.0254));
         header[8]=1;
         Chunk("pHYs"u8,header[..9]);
-        using(var z=new ZLibStream(this,CompressionLevel.Fastest,true))rows(z);
+        using(var z=new ZLibStream(this,CompressionLevel.Optimal,true))rows(z);
         Chunk("IEND"u8,[]);
     }
     public override void Write(byte[] buffer,int offset,int count)=>Chunk("IDAT"u8,buffer.AsSpan(offset,count));

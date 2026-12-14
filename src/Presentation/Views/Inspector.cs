@@ -195,7 +195,7 @@ public sealed class Inspector : Window {
             ? $"Drag up or down  {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
             : "Full height visible";
         tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);
-        var export=new Button{Content="Export PNG",Margin=jump.Margin,Padding=jump.Padding};
+        var export=new Button{Content="Export PNG / JPG",Margin=jump.Margin,Padding=jump.Padding};
         var menu=new ContextMenu{PlacementTarget=export,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
         var currentView=new MenuItem{Header="Current view"};
         var fullGraph=new MenuItem{Header="Full graph"};

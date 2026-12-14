@@ -59,6 +59,16 @@ internal static class GraphImage {
         for(int i=0;i<bytes.Length;i+=4)(bytes[i],bytes[i+2])=(bytes[i+2],bytes[i]);
         output.Write(bytes);
     }
+    internal static void WriteJpeg(Stream png,Stream destination){
+        png.Position=0;
+        var source=BitmapFrame.Create(png,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnDemand);
+        if(source.PixelWidth>65535||source.PixelHeight>65535)
+            throw new InvalidOperationException("JPEG dimensions exceed the format range. Choose PNG to keep the full resolution.");
+        var encoder=new JpegBitmapEncoder{QualityLevel=90};
+        encoder.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(source,PixelFormats.Bgr24,null,0)));
+        encoder.Save(destination);
+    }
+
     internal static void Save(Canvas graph, ScrollViewer scroll, bool full){
         var owner = Window.GetWindow(scroll);
         try{
@@ -66,12 +76,28 @@ internal static class GraphImage {
             string temporary=Path.GetTempFileName();
             try{
                 using(var stream=File.Create(temporary))WritePng(graph,scroll,full,stream);
-            var dialog = new SaveFileDialog{
-                FileName = $"AudioGraph-{(full ? "full" : "view")}-{DateTime.Now:yyyyMMdd-HHmmss}.png",
-                Filter = "PNG image (*.png)|*.png", DefaultExt = ".png"
-            };
-            if(dialog.ShowDialog(owner) != true)return;
-                File.Move(temporary, dialog.FileName, true);
+                var dialog = new SaveFileDialog{
+                    FileName = $"AudioGraph-{(full ? "full" : "view")}-{DateTime.Now:yyyyMMdd-HHmmss}",
+                    Filter = "PNG - lossless (*.png)|*.png|JPEG - quality 90 (*.jpg, *.jpeg)|*.jpg;*.jpeg",
+                    AddExtension=true,FilterIndex=1
+                };
+                if(dialog.ShowDialog(owner)!=true)return;
+                string path=dialog.FileName;
+                switch(Path.GetExtension(path).ToLowerInvariant()){
+                    case ".png":
+                        File.Move(temporary,path,true);
+                        break;
+                    case ".jpg":
+                    case ".jpeg":
+                        string staging=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                        try{
+                            using(var input=File.OpenRead(temporary))
+                            using(var output=File.Create(staging))WriteJpeg(input,output);
+                            File.Move(staging,path,true);
+                        }finally{File.Delete(staging);}
+                        break;
+                    default:throw new InvalidOperationException("Choose a .png, .jpg or .jpeg file extension.");
+                }
             }finally{
                 File.Delete(temporary);
             }
