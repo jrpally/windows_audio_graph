@@ -47,15 +47,16 @@ public sealed class Inspector : Window {
         DateTime? sampledUtc=null;
         var graphText=new Button{Content="Export Graph (.txt)",Padding=freeze.Padding,ToolTip="Save the entire render and capture diagrams as readable text"};
         bar.Children.Add(graphText);
-        graphText.Click+=(_,_)=>{
+        graphText.Click+=(_,_)=>ExportPipeline(false);
+        void ExportPipeline(bool captureFirst){
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
             try{
                 var exported=current.Vendor;
-                var report=GraphText.Create(current,layout,captureLayout,signals,audioEvents,sampledUtc,example,includeInactive);
+                var report=GraphText.FullPipeline(current,signals,audioEvents,sampledUtc,frozen,captureFirst);
                 var dialog=new SaveFileDialog{Filter="Plain text (*.txt)|*.txt",DefaultExt=".txt",FileName=$"AudioGraph-{DateTime.Now:yyyyMMdd-HHmmss}.txt"};
                 if(dialog.ShowDialog(this)==true){SnapshotExport.Save(dialog.FileName,report);sections.Saved(exported);}
             }catch(Exception e){MessageBox.Show(this,e.Message,"Graph export failed");}
-        };
+        }
         var save=new Button{Content="Export AI JSON",ToolTip="Includes service child command lines, file paths and object names. Review for sensitive data before sharing.",Padding=freeze.Padding};bar.Children.Add(save);
         save.Click+=(_,_)=>{
             if(current==null){MessageBox.Show(this,"Wait for the first inventory sample.");return;}
@@ -99,7 +100,7 @@ public sealed class Inspector : Window {
         preview.Checked+=(_,_)=>players.Visibility=Visibility.Collapsed;
         preview.Unchecked+=(_,_)=>players.Visibility=Visibility.Visible;
         tabs.Items.Add(new TabItem{Header="Render graph",Content=render});
-        tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas,captureLayout)});
+        tabs.Items.Add(new TabItem{Header="Capture graph",Content=GraphView(captureCanvas,captureLayout,()=>ExportPipeline(true))});
         tabs.SelectedIndex=1;
         tabs.Items.Add(new TabItem{Header="Problems",Content=issues});
         tabs.Items.Add(new TabItem{Header="Stream events",Content=streams});
@@ -171,7 +172,7 @@ public sealed class Inspector : Window {
             }
         };
     }
-    internal static DockPanel GraphView(Canvas surface,PipelineDiagram diagram){
+    internal static DockPanel GraphView(Canvas surface,PipelineDiagram diagram,Action? exportPipeline=null){
         var host=new DockPanel{Background=Brushes.Black};
         var scroll=new GraphViewport(surface){Blocks=diagram.Blocks};
         var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
@@ -204,6 +205,12 @@ public sealed class Inspector : Window {
         menu.Items.Add(fullGraph);
         export.Click+=(_,_)=>menu.IsOpen=true;
         tools.Children.Add(export);
+        if(exportPipeline!=null){
+            var txt=new Button{Content="Export pipeline (.txt)",Margin=jump.Margin,Padding=jump.Padding,
+                ToolTip="Capture first, then playback. Includes inactive devices, sessions, paths and identifiers. Review before sharing."};
+            txt.Click+=(_,_)=>exportPipeline();
+            tools.Children.Add(txt);
+        }
         var reset=new Button{Content="Reset layout",Margin=jump.Margin,Padding=jump.Padding};
         reset.Click+=(_,_)=>diagram.Blocks.Reset();
         tools.Children.Add(reset);

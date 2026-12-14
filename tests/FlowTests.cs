@@ -56,6 +56,24 @@ internal static class FlowTests {
             signals.Clear();diagram.SignalFrame(signals);
             if(active.Any(p=>p.Visibility==Visibility.Visible))throw new InvalidOperationException("Stale animation");
         }
+        var full=new Snapshot();
+        full.Add(new("mic","Endpoint","Test microphone","Active","Test","fixture"));
+        full.Directions["mic"]="Capture";
+        full.Specifications["mic"]=new(){[Enhancements.Key]="1"};
+        full.Add(new("out","Endpoint","Hidden output","Disabled","Test","fixture"));
+        full.Directions["out"]="Render";
+        full.Add(new("session:rec","Session","Inactive session","Inactive","Test","fixture"));
+        full.Add(new("pid:42","Process","Recorder","Observed","Test","fixture"));
+        full.Edges.Add(new("pid:42","session:rec","Owner"));
+        full.Edges.Add(new("session:rec","mic","Endpoint association"));
+        full.Effects["fx"]=new("mic","SFX","Offload","Classic",11,"test-id","Hidden effect","test.dll",["Default"],"Configured");
+        string txt=GraphText.FullPipeline(full,new Dictionary<string,Signal>(),null,null,true,true);
+        int start=txt.IndexOf("=== CAPTURE ===",StringComparison.Ordinal);
+        int end=txt.IndexOf("=== RENDER / PLAYBACK ===",StringComparison.Ordinal);
+        if(start<0||end<=start||!txt[start..end].Contains("session:rec")||!txt[start..end].Contains("Enhancements: Disabled")||
+            !txt[start..end].Contains("Recorder")||!txt[end..].Contains("Hidden output")||!txt.Contains("Hidden effect")||
+            !txt.Contains("Snapshot: Frozen")||txt.Contains("SYNTHETIC EXAMPLE"))
+            throw new Exception("Incomplete capture-first pipeline");
         s.Offload["device"]="not supported by this endpoint";
         s.Add(new("session:idle","Session","Inactive session","Inactive","Test","fixture"));
         s.Edges.Add(new("session:idle","device","Endpoint association"));

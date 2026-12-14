@@ -91,7 +91,7 @@ Use **Export AI JSON** to capture the displayed render and capture diagrams befo
 For an unattended inventory with one meter frame, run `AudioInspector.exe --diagnose AudioGraph-AI.json`. The existing `--snapshot` command skips meter acquisition. CLI exports have no interactive QA history.
 
 GraphAudio/1.0 uses graph-local From/To IDs, with InventoryIds linking boxes to top-level Nodes and Effects. MeterId identifies the source of the reading, not an inline probe. ETW fields can be unavailable. Compare timestamps before attributing a reading to a route. Reference examples are marked synthetic. Reports contain local paths, application names and device identifiers.
-Use **Export Graph (.txt)** for a readable UTF-8 snapshot of both complete diagrams, including offscreen stages. Enable **Include inactive endpoints and sessions** to include disconnected devices. For unattended text export including inactive endpoints, run `AudioInspector.exe --graph-text AudioGraph.txt`.
+Use **Capture graph > Export pipeline (.txt)** for a capture-first UTF-8 report. **Export Graph (.txt)** puts playback first. Both include the last real inventory, hidden endpoints and sessions, directed connections, configuration, meters and findings regardless of the reference example or visibility filter. Freeze before exporting to preserve a moment. Review identifiers and file paths before sharing with an AI. For unattended text export including inactive endpoints, run `AudioInspector.exe --graph-text AudioGraph.txt`.
 
 ### Graph and component diagnostics
 
