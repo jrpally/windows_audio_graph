@@ -39,6 +39,18 @@ internal static class FlowTests {
             var graph=export.RootElement.GetProperty("Diagrams").GetProperty("Render");
             if(graph.GetProperty("Edges").GetArrayLength()<9 || export.RootElement.GetProperty("Meters").GetProperty("session:test").GetProperty("Peak").GetProperty("Linear").GetDouble()!=0.2)
                 throw new Exception("Incomplete diagnostic JSON");
+            foreach(var map in new[]{diagram.Diagram,other.Diagram}){
+                var data=ExternalGraph.Capture(direction,map,s);
+                var draw=System.Xml.Linq.XElement.Parse(data.DrawIo());
+                var ml=System.Xml.Linq.XElement.Parse(data.GraphML());
+                var ns=ml.Name.Namespace;
+                var expected=map.Connections().Select(e=>(e.From,e.To));
+                if(draw.Descendants("mxCell").Count(c=>c.Attribute("vertex")!=null)!=map.Boxes.Count||
+                    ml.Descendants(ns+"node").Count()!=map.Boxes.Count||
+                    !expected.SequenceEqual(ml.Descendants(ns+"edge").Select(e=>(e.Attribute("source")!.Value,e.Attribute("target")!.Value)))||
+                    !expected.SequenceEqual(draw.Descendants("mxCell").Where(c=>c.Attribute("edge")!=null).Select(e=>(e.Attribute("source")!.Value,e.Attribute("target")!.Value))))
+                    throw new Exception("External graph structure changed");
+            }
             var report=GraphText.Create(s,diagram,other,signals,null,DateTime.UtcNow,false,true);
             if(!report.Contains("Session ID: session:test") || !report.Contains("Kernel streaming") ||
                 !report.Contains("=== CAPTURE ===") || !report.Contains("dBFS") ||

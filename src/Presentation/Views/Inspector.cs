@@ -195,10 +195,32 @@ public sealed class Inspector : Window {
             ? $"Drag up or down  {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
             : "Full height visible";
         tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);
-        var export=new Button{Content="Export PNG / JPG",Margin=jump.Margin,Padding=jump.Padding};
+        var export=new Button{Content="Export graph",Margin=jump.Margin,Padding=jump.Padding};
         var menu=new ContextMenu{PlacementTarget=export,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
-        var currentView=new MenuItem{Header="Current view"};
-        var fullGraph=new MenuItem{Header="Full graph"};
+        void External(string title,string extension){
+            var option=new MenuItem{Header=title};
+            menu.Items.Add(option);
+            option.Click+=async (_,_)=>{
+                var owner=Window.GetWindow(scroll);
+                try{
+                    var app=owner as Inspector;
+                    bool reference=app?.example==true&&diagram==app.layout;
+                    string name=reference?"Reference":exportPipeline==null?"Render":"Capture";
+                    var data=ExternalGraph.Capture(name,diagram.Diagram,reference?null:app?.current);
+                    if(data.Boxes.Length==0){MessageBox.Show(owner,"Wait for the first graph sample.");return;}
+                    var dialog=new SaveFileDialog{FileName=$"AudioGraph-{name}-{DateTime.Now:yyyyMMdd-HHmmss}.{extension}",
+                        Filter=$"{title}|*.{extension}",DefaultExt="."+extension};
+                    if(dialog.ShowDialog(owner)!=true)return;
+                    string path=dialog.FileName;
+                    await Task.Run(()=>SnapshotExport.Save(path,extension=="drawio"?data.DrawIo():data.GraphML()));
+                }catch(Exception error){MessageBox.Show(owner,error.Message,"Graph export failed");}
+            };
+        }
+        External("Editable diagram (.drawio)","drawio");
+        External("Directed graph (.graphml)","graphml");
+        menu.Items.Add(new Separator());
+        var currentView=new MenuItem{Header="PNG / JPG - Current view"};
+        var fullGraph=new MenuItem{Header="PNG / JPG - Full graph"};
         currentView.Click+=(_,_)=>GraphImage.Save(surface,scroll,false);
         fullGraph.Click+=(_,_)=>GraphImage.Save(surface,scroll,true);
         menu.Items.Add(currentView);

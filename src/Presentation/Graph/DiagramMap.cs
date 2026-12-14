@@ -32,7 +32,9 @@ internal sealed class DiagramMap {
     internal IReadOnlyList<DiagramBox> Boxes=>boxes;
     internal DiagramLink[] Connections()=>links.Select(build=>build()).ToArray();
 
+    internal DiagramBox[] Positioned()=>boxes.Select(b=>b with{X=b.X+Offset(b.Id).X,Y=b.Y+Offset(b.Id).Y}).ToArray();
+
     public object Export(double width,double height)=>new{
-        Width=width,Height=height,Units="WPF device-independent pixels",Nodes=boxes.Select(b=>b with{X=b.X+Offset(b.Id).X,Y=b.Y+Offset(b.Id).Y}).ToArray(),Edges=Connections()
+        Width=width,Height=height,Units="WPF device-independent pixels",Nodes=Positioned(),Edges=Connections()
     };
 }
