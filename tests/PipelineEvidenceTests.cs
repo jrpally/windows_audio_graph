@@ -169,20 +169,32 @@ internal static class PipelineEvidenceTests {
                 scroll.ScrollToVerticalOffset(600*scale);
                 host.UpdateLayout();
                 foreach(bool full in new[]{true,false}){
-                    var image=GraphImage.Capture(panCanvas,scroll,full);
                     using var png=new System.IO.MemoryStream();
-                    var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();
-                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
-                    encoder.Save(png);
+                    GraphImage.WritePng(panCanvas,scroll,full,png);
                     png.Position=0;
                     var decoded=System.Windows.Media.Imaging.BitmapFrame.Create(png);
                     var pixel=new byte[4];
-                    int x=(int)((full?240:10)*image.DpiX/96);
-                    int y=(int)((full?640:10)*image.DpiY/96);
+                    int x=(int)((full?240:10)*decoded.DpiX/96);
+                    int y=(int)((full?640:10)*decoded.DpiY/96);
                     decoded.CopyPixels(new Int32Rect(x,y,1,1),pixel,4,0);
                     if(pixel[2]!=255)throw new Exception($"Missing PNG marker, full={full}, scale={scale}");
                 }
             }
+            panCanvas.Width=33000;
+            panCanvas.Height=2000;
+            Canvas.SetLeft(marker,32870);
+            Canvas.SetTop(marker,1870);
+            host.UpdateLayout();
+            using var large=new System.IO.MemoryStream();
+            GraphImage.WritePng(panCanvas,scroll,true,large);
+            large.Position=0;
+            var frame=System.Windows.Media.Imaging.BitmapFrame.Create(large);
+            var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(panCanvas);
+            if(frame.PixelWidth!=Math.Ceiling(33000*dpi.DpiScaleX)||frame.PixelHeight!=Math.Ceiling(2000*dpi.DpiScaleY))
+                throw new Exception("Large PNG was resized");
+            var corner=new byte[4];
+            frame.CopyPixels(new Int32Rect((int)(32920*dpi.DpiScaleX),(int)(1920*dpi.DpiScaleY),1,1),corner,4,0);
+            if(corner[2]!=255||corner[0]!=0)throw new Exception("Large PNG lost far corner");
         }finally{window.Close();}
         DialogTests.Run();
         var assignment=new Assignment("Render","SFX","Offload","Composite",19,"{test}","Sample APO",null,["Default","Raw"],"Loaded · audiodg PID 42 (DLL only)");

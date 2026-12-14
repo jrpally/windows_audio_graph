@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace AudioInspector;
 
 internal static class GraphImage {
-    internal static BitmapSource Capture(Canvas graph, ScrollViewer scroll, bool full){
+    internal static void WritePng(Canvas graph, ScrollViewer scroll, bool full,Stream destination){
         scroll.UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(graph);
         double zoom = graph.LayoutTransform.Value.M11;
@@ -20,43 +20,57 @@ internal static class GraphImage {
         var output = new Rect(0, 0, area.Width * scale, area.Height * scale);
         int width = checked((int)Math.Ceiling(output.Width * dpi.DpiScaleX));
         int height = checked((int)Math.Ceiling(output.Height * dpi.DpiScaleY));
-        if(width < 1 || height < 1 || (long)width * height > 64000000)
-            throw new InvalidOperationException("Image size is outside the supported range. Try exporting the current view.");
-
-        var drawing = new DrawingVisual();
-        using(var context = drawing.RenderOpen()){
-            context.DrawRectangle(Brushes.Black, null, output);
-            // VisualBrush includes the canvas layout transform and scroll displacement.
-            area = graph.TransformToVisual((Visual)VisualTreeHelper.GetParent(graph)).TransformBounds(area);
-            var brush = new VisualBrush(graph){
-                AutoLayoutContent = false,
-                ViewboxUnits = BrushMappingMode.Absolute,
-                Viewbox = area,
-                Stretch = Stretch.Fill
-            };
-            context.DrawRectangle(brush, null, output);
-        }
-        var image = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-        image.Render(drawing);
-        image.Freeze();
-        return image;
+        if(width<1||height<1)throw new InvalidOperationException("The graph has no visible area. Open the graph and wait for layout.");
+        area=graph.TransformToVisual((Visual)VisualTreeHelper.GetParent(graph)).TransformBounds(area);
+        double sx=area.Width/output.Width/dpi.DpiScaleX, sy=area.Height/output.Height/dpi.DpiScaleY;
+        // Bound working memory only. Extremely wide rows go straight to the compressor in fragments.
+        const int tile=2048, budget=4*1024*1024;
+        int band=Math.Min(1024,Math.Max(1,budget/width));
+        int stride=4*Math.Min(width,budget);
+        var buffer=new byte[stride*band];
+        var target=new RenderTargetBitmap(Math.Min(tile,width),Math.Min(band,height),96,96,PixelFormats.Pbgra32);
+        var brush=new VisualBrush(graph){AutoLayoutContent=false,ViewboxUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
+        using var chunks=new PngChunks(destination);
+        chunks.Encode(width,height,dpi.PixelsPerInchX,dpi.PixelsPerInchY,z=>{
+            for(int y=0;y<height;){
+                int h=Math.Min(band,height-y);
+                for(int x=0;x<width;){
+                    int w=Math.Min(tile,width-x);
+                    brush.Viewbox=new Rect(area.X+x*sx,area.Y+y*sy,w*sx,h*sy);
+                    var drawing=new DrawingVisual();
+                    using(var dc=drawing.RenderOpen()){
+                        var rect=new Rect(0,0,w,h);
+                        dc.DrawRectangle(Brushes.Black,null,rect);
+                        dc.DrawRectangle(brush,null,rect);
+                    }
+                    target.Render(drawing);
+                    target.CopyPixels(new Int32Rect(0,0,w,h),buffer,stride,band==1?0:x*4);
+                    if(band==1)WriteRow(z,buffer.AsSpan(0,w*4),x==0);
+                    x+=w;
+                }
+                if(band>1)for(int i=0;i<h;i++)WriteRow(z,buffer.AsSpan(i*stride,stride),true);
+                y+=h;
+            }
+        });
     }
 
+    static void WriteRow(Stream output,Span<byte> bytes,bool start){
+        if(start)output.WriteByte(0); // No PNG filter. The black background makes all pixels opaque.
+        for(int i=0;i<bytes.Length;i+=4)(bytes[i],bytes[i+2])=(bytes[i+2],bytes[i]);
+        output.Write(bytes);
+    }
     internal static void Save(Canvas graph, ScrollViewer scroll, bool full){
         var owner = Window.GetWindow(scroll);
         try{
             // Snapshot before the dialog starts its own dispatcher loop.
-            var image = Capture(graph, scroll, full);
+            string temporary=Path.GetTempFileName();
+            try{
+                using(var stream=File.Create(temporary))WritePng(graph,scroll,full,stream);
             var dialog = new SaveFileDialog{
                 FileName = $"AudioGraph-{(full ? "full" : "view")}-{DateTime.Now:yyyyMMdd-HHmmss}.png",
                 Filter = "PNG image (*.png)|*.png", DefaultExt = ".png"
             };
             if(dialog.ShowDialog(owner) != true)return;
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            string temporary = dialog.FileName + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try{
-                using(var stream = File.Create(temporary))encoder.Save(stream);
                 File.Move(temporary, dialog.FileName, true);
             }finally{
                 File.Delete(temporary);
