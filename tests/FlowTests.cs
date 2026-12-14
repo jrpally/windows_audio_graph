@@ -44,8 +44,17 @@ internal static class FlowTests {
                 var draw=System.Xml.Linq.XElement.Parse(data.DrawIo());
                 var ml=System.Xml.Linq.XElement.Parse(data.GraphML());
                 var ns=ml.Name.Namespace;
+                var pages=draw.Elements("diagram").ToDictionary(p=>p.Attribute("id")!.Value);
+                foreach(var box in map.Boxes){
+                    var card=pages["overview"].Descendants("UserObject").Single(n=>n.Attribute("id")!.Value==box.Id);
+                    var page=pages[card.Attribute("link")!.Value.Split(',')[1]];
+                    if(!page.Descendants("UserObject").Any(n=>n.Attribute("link")?.Value=="data:page/id,overview")||
+                        !card.Attribute("label")!.Value.Contains(box.Title)&&box.Width>0||
+                        !ml.Descendants(ns+"node").Single(n=>n.Attribute("id")!.Value==box.Id).Value.Contains(box.Title))
+                        throw new Exception("Missing graph label or link");
+                }
                 var expected=map.Connections().Select(e=>(e.From,e.To));
-                if(draw.Descendants("mxCell").Count(c=>c.Attribute("vertex")!=null)!=map.Boxes.Count||
+                if(draw.Elements("diagram").First().Descendants("mxCell").Count(c=>c.Attribute("vertex")!=null)!=map.Boxes.Count||
                     ml.Descendants(ns+"node").Count()!=map.Boxes.Count||
                     !expected.SequenceEqual(ml.Descendants(ns+"edge").Select(e=>(e.Attribute("source")!.Value,e.Attribute("target")!.Value)))||
                     !expected.SequenceEqual(draw.Descendants("mxCell").Where(c=>c.Attribute("edge")!=null).Select(e=>(e.Attribute("source")!.Value,e.Attribute("target")!.Value))))

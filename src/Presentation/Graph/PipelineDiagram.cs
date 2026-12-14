@@ -353,7 +353,16 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
             var engineArea=new Rectangle{Fill=Brushes.Transparent,Width=width-12,Height=591+3*growth,RadiusX=12,RadiusY=12,Stroke=Brushes.SlateGray,StrokeDashArray=new DoubleCollection{6,4}};
             Panel.SetZIndex(engineArea,-2);
             Place(engineArea,x,engineTop);
-            var engineHeading=new TextBlock{Text=handles.Title+"\nEndpoint link unknown",ToolTip="Schematic · host to endpoint association unverified",Foreground=Brushes.White,Background=Brushes.Black,FontWeight=FontWeights.SemiBold};
+            var kernelBand=new Border{
+                Width=width-12,Height=Math.Abs(Y(982)-Y(1060))+75,
+                Background=Ink("#101322"),BorderBrush=Ink("#8774C2"),BorderThickness=new Thickness(1),
+                CornerRadius=new CornerRadius(10),
+                Child=new TextBlock{Text="KERNEL MODE\nKS / driver stack",Foreground=Brushes.Plum,
+                    Margin=new Thickness(12),VerticalAlignment=VerticalAlignment.Center,FontWeight=FontWeights.SemiBold}};
+            Inspectable(kernelBand,"Kernel mode",()=>Explanation?.Invoke(endpoint.Name+"\n"+Meaning("Kernel streaming")+"\n"+Meaning("Driver / DSP")));
+            Panel.SetZIndex(kernelBand,-3);
+            Place(kernelBand,x,Math.Min(Y(982),Y(1060))-9);
+            var engineHeading=new TextBlock{Text="USER MODE · "+handles.Title+"\nEndpoint link unknown",ToolTip="Schematic · host to endpoint association unverified",Foreground=Brushes.White,Background=Brushes.Black,FontWeight=FontWeights.SemiBold};
             var link=new TextBlock{Text=$"Named handles ({handles.Rows.Length})",TextDecorations=TextDecorations.Underline,Foreground=Brushes.DeepSkyBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
             var previewLine=new TextBlock{Text=handles.Preview,Foreground=Brushes.LightSteelBlue,Background=Brushes.Black,ToolTip=handles.Coverage};
             foreach(var item in new[]{link,previewLine}){
@@ -480,6 +489,8 @@ internal sealed class PipelineDiagram(Canvas canvas,AudioEvents? events=null){
                     string pid=owner?.From.StartsWith("pid:")==true?"PID "+owner.From[4..]:"Session owner";
                     string process=owner?.From.StartsWith("pid:")==true && app.EndsWith(" · "+owner.From[4..])?app.Split(" · ")[0]:app;
                     if(!capture&&chrome.Contains(session.Id))process="Chrome · Windows audio";
+                    if(process.StartsWith("PID ")&&int.TryParse(owner?.From.Replace("pid:",""),out var ownerPid))
+                        process=s.Vendor.Tree.FirstOrDefault(p=>p.Pid==ownerPid)?.Name??"Process name unavailable";
                     Card(px,procY,lane-18,process,pid,Gray,()=>select(owner?.From??session.Id),key:"process:"+session.Id,inventoryIds:s.Edges.Where(e=>e.To==session.Id).Select(e=>e.From).ToArray());
                     int observed=events?.ObservedCount(session.Id[8..])??0;
                     bool shared=owner?.Relation.Contains("shared",StringComparison.OrdinalIgnoreCase)==true;
