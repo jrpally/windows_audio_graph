@@ -1,6 +1,17 @@
 namespace AudioInspector;
 
 internal static class SessionEvidence {
+    // Meter-only preview. Never publish this as a completed diagnostic inventory.
+    internal static Snapshot Preview(RouteFrame frame){
+        var sample=new Snapshot();
+        foreach(var route in frame.Routes.DistinctBy(r=>r.EndpointId)){
+            sample.Directions[route.EndpointId]=route.Signal.Direction=="Playback"?"Render":"Capture";
+            sample.Add(new(route.EndpointId,"Endpoint",route.EndpointName,"Active","Live WASAPI meter",route.EndpointId));
+        }
+        Supplement(sample,frame);
+        return sample;
+    }
+
     internal static bool Reconcile(Snapshot s,RouteFrame frame,Action<string,string,string,string>? notify=null){
         var seen=new HashSet<string>();
         var endpoints=new HashSet<string>();

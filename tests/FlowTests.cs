@@ -4,6 +4,7 @@ using System.Windows.Shapes;
 namespace AudioInspector;
 internal static class FlowTests {
     public static int Run(){
+        StartupTests.Run();
         PipelineEvidenceTests.Run();
         var surface=new Canvas();var diagram=new PipelineDiagram(surface);var s=new Snapshot();
         s.Add(new("device","Endpoint","Test output","Active","Test","fixture"));

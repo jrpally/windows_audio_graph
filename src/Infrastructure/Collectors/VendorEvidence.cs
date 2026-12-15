@@ -72,7 +72,7 @@ internal static class VendorEvidence {
         foreach(var path in s.Effects.Values.Select(a=>a.Dll).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
             v.EffectFiles.Add(SystemProbe.Image(path));
         var profiles=Profiles.Load(s.Problems);
-        SystemProbe.Inventory(v);
+        // The service and process scan has joined the endpoint scan before this step.
         Sections(@"\BaseNamedObjects",v);
         using var self=Process.GetCurrentProcess();
         foreach(var id in v.Tree.Select(p=>p.Session).Append(self.SessionId).Where(i=>i>0).Distinct())

@@ -24,6 +24,9 @@ internal static class SessionTests {
             RouteSample Session(string instance,string pid)=>new("speaker","Speakers",instance,pid,"Active","Session","OK",new("Playback",0.5,2,3,48000,"Test","None",[0.5,0.2]));
             var first=Session("first","22132");
             var second=Session("second",samePid?"22132":"22133");
+            var preview=SessionEvidence.Preview(new([first,second,first],[],true));
+            if(preview.Directions["speaker"]!="Render" || preview.Nodes.Values.Count(n=>n.Kind=="Session")!=2 ||
+                preview.FinishedUtc!=default)throw new Exception("Invalid startup graph");
             SessionEvidence.Supplement(s,new([first,first],[],true));
             if(s.Nodes.Values.Count(n=>n.Kind=="Session")!=1)throw new Exception("Invented a session for a second browser process");
             var idle=first with{State="Inactive"};

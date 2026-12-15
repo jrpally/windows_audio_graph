@@ -7,6 +7,25 @@ namespace AudioInspector;
 public static class Inventory {
     public static async Task<Snapshot> Read(CancellationToken cancellation){
         var result=new Snapshot();
+        var endpoints=Task.Run(()=>ReadEndpoints(result,cancellation),cancellation);
+        var services=Task.Run(()=>{
+            try{SystemProbe.Inventory(result.Vendor);}
+            catch(Exception e){result.Vendor.Errors.Add("Service and process inventory incomplete. "+e.Message);}
+        },cancellation);
+        await Task.WhenAll(endpoints,services).ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        var hosts=await endpoints;
+        var browser=Task.Run(()=>ChromeIndicators.Read(result),cancellation);
+        try{VendorEvidence.Read(result,hosts);}catch(Exception e){result.Vendor.Errors.Add("Component inventory incomplete. "+e.Message);result.Problems.Add(result.Vendor.Errors.Last());}
+        result.ChromeWindows=await browser.ConfigureAwait(false);
+        cancellation.ThrowIfCancellationRequested();
+        Enhancements.Record(result);
+        EffectAudit.Run(result);
+        result.FinishedUtc=DateTime.UtcNow;
+        return result;
+    }
+
+    static async Task<AudioHostModules> ReadEndpoints(Snapshot result,CancellationToken cancellation){
         var hosts=AudioHostModules.Inspect();
         result.HostDlls=hosts.CompleteModules;
         try{result.Plugins=PluginCatalog.Read();}
@@ -51,11 +70,6 @@ public static class Inventory {
             if(process.ExitCode!=0) result.Problems.Add("Collector exited with code "+process.ExitCode);
         } finally {if(!process.HasExited)process.Kill();}
         try{EndpointEffects.IncludeRegistryEndpoints(result,hosts);}catch(Exception e){result.Problems.Add("Endpoint registry inventory · "+e.Message);}
-        try{VendorEvidence.Read(result,hosts);}catch(Exception e){result.Vendor.Errors.Add("Component inventory incomplete · "+e.Message);result.Problems.Add(result.Vendor.Errors.Last());}
-        result.ChromeWindows=ChromeIndicators.Read(result);
-        Enhancements.Record(result);
-        EffectAudit.Run(result);
-        result.FinishedUtc=DateTime.UtcNow;
-        return result;
+        return hosts;
     }
 }

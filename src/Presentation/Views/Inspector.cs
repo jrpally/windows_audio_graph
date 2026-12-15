@@ -18,7 +18,8 @@ public sealed class Inspector : Window {
     readonly ListBox issues=new();
     readonly ListBox streams=new(){Background=Brushes.Black,Foreground=Brushes.LightSteelBlue};
     Dictionary<string,Signal> signals=new();
-    Snapshot? current;
+    Snapshot? current,previewGraph;
+    internal Func<CancellationToken,Task<Snapshot>> Collect {get;init;}=Inventory.Read;
     bool frozen, example, includeInactive, exporting;
     internal CancellationToken Lifetime=>stop.Token;
     internal bool BeginImage(){
@@ -84,9 +85,9 @@ public sealed class Inspector : Window {
             }catch(Exception e){MessageBox.Show(this,e.Message,"JSON export failed");}
         };
         var preview=new CheckBox{Content="Reference example",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
-        preview.Checked+=(_,_)=>{example=true;Draw(current??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??new Snapshot());};bar.Children.Add(preview);
+        preview.Checked+=(_,_)=>{example=true;Draw(current??previewGraph??new Snapshot());};preview.Unchecked+=(_,_)=>{example=false;Draw(current??previewGraph??new Snapshot());};bar.Children.Add(preview);
         var all=new CheckBox{Content="Include inactive endpoints and sessions",Foreground=Brushes.White,Margin=new Thickness(10),VerticalAlignment=VerticalAlignment.Center};
-        all.Checked+=(_,_)=>{includeInactive=true;Draw(current??new Snapshot());};all.Unchecked+=(_,_)=>{includeInactive=false;Draw(current??new Snapshot());};bar.Children.Add(all);
+        all.Checked+=(_,_)=>{includeInactive=true;Draw(current??previewGraph??new Snapshot());};all.Unchecked+=(_,_)=>{includeInactive=false;Draw(current??previewGraph??new Snapshot());};bar.Children.Add(all);
         var trace=new CheckBox{Content="Enable ETW",ToolTip="Audio tracing requires elevation. Start before opening the stream.",Foreground=Brushes.White,Margin=new Thickness(8)};
         trace.Checked+=(_,_)=>{audioEvents.Start();trace.ToolTip="Requires elevation. "+audioEvents.Status;};
         trace.Unchecked+=(_,_)=>audioEvents.Dispose();bar.Children.Add(trace);
@@ -174,6 +175,8 @@ public sealed class Inspector : Window {
         bar.Children.Add(eventLog);
         eventLog.Click+=(_,_)=>{tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>t.Content==audit);audit.ShowTimeline();};
         RouteFrame? latestFrame=null;
+
+        status.Text="Connecting to Windows audio and scanning effects and services...";
         var wake=new SemaphoreSlim(0,1);
         Closing+=(_,_)=>{
             stop.Cancel();
@@ -187,26 +190,36 @@ public sealed class Inspector : Window {
             listening=true;
             while(!stop.IsCancellationRequested){
                 try{
-                    await foreach(var frame in source.Read(stop.Token)){
-                        // A buffered pipe can return synchronous frames indefinitely.
-                        // Let input, closing and painting run ahead of another frame.
-                        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-                        if(stop.IsCancellationRequested)return;
-                        if(frame.Notices is {Length:>0} notices){
-                            audit.Register(notices);
-                            if(wake.CurrentCount==0)wake.Release();
+                    await Task.Run(async ()=>{
+                        await foreach(var frame in source.Read(stop.Token)){
+                            await Dispatcher.InvokeAsync(()=>{
+                                // A buffered pipe can return synchronous frames indefinitely.
+                                // Let input, closing and painting run ahead of another frame.
+                                if(stop.IsCancellationRequested)return;
+                                if(frame.Notices is {Length:>0} notices){
+                                    audit.Register(notices);
+                                    if(wake.CurrentCount==0)wake.Release();
+                                }
+                                if(!frozen&&!exporting){
+                                    latestFrame=frame;
+                                    live.Paint(frame,includeInactive);
+                                    if(current==null && !example && frame.Routes.Count>0 &&
+                                        (previewGraph==null || SessionEvidence.Reconcile(previewGraph,frame) ||
+                                         frame.Routes.Any(r=>!previewGraph.Directions.ContainsKey(r.EndpointId)))){
+                                        previewGraph=SessionEvidence.Preview(frame);
+                                        status.Text="Live preview only. Effects, services and diagnostics are still loading...";
+                                        Draw(previewGraph);
+                                    }
+                                    if(current!=null&&SessionEvidence.Reconcile(current,frame,audit.SessionChanged)){
+                                        Draw(current);
+                                        if(wake.CurrentCount==0)wake.Release();
+                                    }
+                                }
+                            },System.Windows.Threading.DispatcherPriority.Background,stop.Token);
                         }
-                        if(!frozen&&!exporting){
-                            latestFrame=frame;
-                            live.Paint(frame,includeInactive);
-                            if(current!=null&&SessionEvidence.Reconcile(current,frame,audit.SessionChanged)){
-                                Draw(current);
-                                if(wake.CurrentCount==0)wake.Release();
-                            }
-                        }
-                    }
+                    },stop.Token);
                 }
-                catch(Exception e){latestFrame=null;if(!stop.IsCancellationRequested)live.Disconnected(e.Message);}
+                catch(Exception e){latestFrame=null;previewGraph=null;if(!stop.IsCancellationRequested)live.Disconnected(e.Message);}
                 try{await Task.Delay(1500,stop.Token);}catch(OperationCanceledException){break;}
             }
         };
@@ -216,7 +229,7 @@ public sealed class Inspector : Window {
             while(!stop.IsCancellationRequested){
                 try{
                     if(!frozen&&!exporting){
-                        var sample=await Task.Run(()=>Inventory.Read(stop.Token));
+                        var sample=await Task.Run(()=>Collect(stop.Token),stop.Token);
                         if(!frozen && !exporting && !stop.IsCancellationRequested){
                             if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2)){
                                 if(latestFrame!=null)SessionEvidence.Reconcile(sample,latestFrame);
@@ -224,7 +237,7 @@ public sealed class Inspector : Window {
                             }
                             Relations.SinceExport(sample,sections.Paths);
                             players.Update(sample);
-                            traffic.Update(sample.Vendor);sections.Update(sample.Vendor);current=sample;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
+                            traffic.Update(sample.Vendor);sections.Update(sample.Vendor);current=sample;previewGraph=null;audit.Update(sample,signals,audioEvents);Draw(sample);UpdateProblems();
                             status.Text=$"{sample.FinishedUtc:HH:mm:ss} UTC   ·   {sample.Nodes.Count} components   ·   {issues.Items.Count} findings";
                         }
                     }
