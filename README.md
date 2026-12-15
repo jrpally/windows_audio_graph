@@ -175,3 +175,7 @@ Media Player cards use Windows media controls for playing and paused items. A re
 ### Inspecting exported boxes
 
 In draw.io, open the link on a box to visit its detail page. Use **Back to** to return to the overview. Hover for a summary. In GraphML, select a node and inspect its description, mode and inventory properties. Viewer support varies. The file includes yWorks labels and geometry. Purple highlights the kernel driver stack. Device DSP processing is hardware-dependent. The diagram does not verify driver bindings or assign a particular audiodg host to an endpoint. Review DLL paths and IDs before sharing.
+
+### Closing windows
+
+Inspector dialogs are owned by the main window. Press Escape to dismiss a dialog even when a child control has focus. Dialogs have no separate minimize button. Live updates yield to Windows input. PNG compression and JPEG conversion run on a worker while WPF draws individual tiles. The graph pauses during image export. Closing the main window cancels pending tile requests. The flow tests exercise repeated native Close messages, modal owner reactivation and closing during an export.

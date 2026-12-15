@@ -5,7 +5,68 @@ using System.Windows.Interop;
 namespace AudioInspector;
 internal static class DialogTests {
     [DllImport("user32")] static extern bool IsWindow(nint hwnd);
+    [DllImport("user32.dll")] static extern nint SendMessage(nint hwnd,int message,nint w,nint l);
+    [DllImport("user32.dll")] static extern int GetWindowLong(nint hwnd,int index);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(nint hwnd);
+    internal static void Stress(){
+        var owner=new Window{ShowInTaskbar=false,ShowActivated=false,Width=480,Height=320};
+        var canvas=new System.Windows.Controls.Canvas{Width=12000,Height=5000};
+        var scroll=new System.Windows.Controls.ScrollViewer{Content=canvas};
+        owner.Content=scroll;
+        owner.Show();
+        var parent=new WindowInteropHelper(owner).Handle;
+        try{
+            var content=new System.Windows.Controls.TextBlock{Text="Reused details"};
+            for(int i=0;i<30;i++){
+                var kind=(DetailKind)(i%3);
+                InspectorDialog.Present(owner,kind,"Stress",content,500,360);
+                var child=owner.OwnedWindows.Cast<Window>().Single();
+                var hwnd=new WindowInteropHelper(child).Handle;
+                if((GetWindowLong(hwnd,-16)&0x20000)!=0)throw new Exception("Dialog has a minimize button");
+                SendMessage(hwnd,0x10,0,0);
+                if(IsWindow(hwnd)||content.Parent!=null||owner.OwnedWindows.Count!=0||!IsWindowEnabled(parent))
+                    throw new Exception("Native close did not release dialog "+i);
+            }
+            for(int i=0;i<5;i++){
+                var modal=new InspectorDialog(owner){Width=240,Height=120};
+                nint hwnd=0;
+                modal.Loaded+=(_,_)=>{
+                    hwnd=new WindowInteropHelper(modal).Handle;
+                    modal.Dispatcher.InvokeAsync(()=>SendMessage(hwnd,0x10,0,0));
+                };
+                modal.ShowDialog();
+                if(hwnd==0||IsWindow(hwnd)||!IsWindowEnabled(parent))throw new Exception("Modal blocked its owner");
+            }
+            using var stop=new CancellationTokenSource();
+            using var bytes=new System.IO.MemoryStream();
+            owner.Closing+=(_,_)=>stop.Cancel();
+            owner.UpdateLayout();
+            var completed=GraphImage.WritePngAsync(canvas,scroll,false,bytes,stop.Token);
+            var ready=new System.Windows.Threading.DispatcherFrame();
+            var deadline=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(10)};
+            deadline.Tick+=(_,_)=>ready.Continue=false;
+            deadline.Start();
+            try{
+                _=completed.ContinueWith(_=>owner.Dispatcher.InvokeAsync(()=>ready.Continue=false),TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.PushFrame(ready);
+                if(!completed.IsCompletedSuccessfully||bytes.Length==0)throw new Exception("Background PNG failed "+completed.Exception);
+            }finally{deadline.Stop();}
+            bytes.SetLength(0);
+            var job=GraphImage.WritePngAsync(canvas,scroll,true,bytes,stop.Token);
+            var frame=new System.Windows.Threading.DispatcherFrame();
+            var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};
+            timer.Tick+=(_,_)=>frame.Continue=false;
+            timer.Start();
+            try{
+                owner.Dispatcher.InvokeAsync(()=>SendMessage(parent,0x10,0,0),System.Windows.Threading.DispatcherPriority.Input);
+                _=job.ContinueWith(_=>owner.Dispatcher.InvokeAsync(()=>frame.Continue=false),TaskScheduler.Default);
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+                if(IsWindow(parent)||!job.IsCanceled)throw new Exception("Close during export failed: "+job.Status+" "+job.Exception);
+            }finally{timer.Stop();}
+        }finally{if(owner.IsVisible)owner.Close();}
+    }
     internal static void Run(){
+        Stress();
         var owner=new Window{ShowInTaskbar=false,ShowActivated=false,Width=200,Height=100};
         owner.Show();
         try{

@@ -6,13 +6,22 @@ namespace AudioInspector;
 internal enum DetailKind { Component, Event, Handles }
 
 internal class InspectorDialog : Window {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(nint hwnd,int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(nint hwnd,int index,int value);
     readonly DetailKind? kind;
     internal InspectorDialog(Window owner,DetailKind? role=null){
         kind=role;
         Owner=owner;
         ShowInTaskbar=false;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
-        KeyDown+=(_,e)=>{
+        // Owned tool windows have no independent taskbar entry. Keep resize grips,
+        // but remove minimize so a modal owner cannot become inaccessible.
+        WindowStyle=WindowStyle.ToolWindow;
+        SourceInitialized+=(_,_)=>{
+            var handle=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            SetWindowLong(handle,-16,GetWindowLong(handle,-16)&~0x20000);
+        };
+        PreviewKeyDown+=(_,e)=>{
             if(e.Key!=Key.Escape)return;
             e.Handled=true;
             Close();

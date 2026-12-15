@@ -19,7 +19,23 @@ public sealed class Inspector : Window {
     readonly ListBox streams=new(){Background=Brushes.Black,Foreground=Brushes.LightSteelBlue};
     Dictionary<string,Signal> signals=new();
     Snapshot? current;
-    bool frozen, example, includeInactive;
+    bool frozen, example, includeInactive, exporting;
+    internal CancellationToken Lifetime=>stop.Token;
+    internal bool BeginImage(){
+        if(exporting||stop.IsCancellationRequested)return false;
+        exporting=true;
+        layout.Pause();
+        captureLayout.Pause();
+        ((UIElement)Content).IsHitTestVisible=false;
+        status.Text="Exporting image…";
+        return true;
+    }
+    internal void EndImage(){
+        exporting=false;
+        if(stop.IsCancellationRequested)return;
+        ((UIElement)Content).IsHitTestVisible=true;
+        status.Text=frozen?"Frozen":"Monitoring";
+    }
     string? selection,explanation;
 
     readonly ComponentInspector componentText=new();
@@ -125,17 +141,28 @@ public sealed class Inspector : Window {
         eventLog.Click+=(_,_)=>{tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>t.Content==audit);audit.ShowTimeline();};
         RouteFrame? latestFrame=null;
         var wake=new SemaphoreSlim(0,1);
-        Closed+=(_,_)=>{stop.Cancel();traffic.Dispose();audioEvents.Dispose();};
+        Closing+=(_,_)=>{
+            stop.Cancel();
+            layout.Pause();
+            captureLayout.Pause();
+        };
+        Closed+=(_,_)=>{traffic.Dispose();audioEvents.Dispose();};
+        bool listening=false,collecting=false;
         Loaded+=async (_,_)=>{
+            if(listening)return;
+            listening=true;
             while(!stop.IsCancellationRequested){
                 try{
                     await foreach(var frame in source.Read(stop.Token)){
+                        // A buffered pipe can return synchronous frames indefinitely.
+                        // Let input, closing and painting run ahead of another frame.
+                        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                        if(stop.IsCancellationRequested)return;
                         if(frame.Notices is {Length:>0} notices){
                             audit.Register(notices);
                             if(wake.CurrentCount==0)wake.Release();
                         }
-                        if(!frozen){
-
+                        if(!frozen&&!exporting){
                             latestFrame=frame;
                             live.Paint(frame,includeInactive);
                             if(current!=null&&SessionEvidence.Reconcile(current,frame,audit.SessionChanged)){
@@ -150,11 +177,13 @@ public sealed class Inspector : Window {
             }
         };
         Loaded+=async (_,_)=>{
+            if(collecting)return;
+            collecting=true;
             while(!stop.IsCancellationRequested){
                 try{
-                    if(!frozen){
+                    if(!frozen&&!exporting){
                         var sample=await Task.Run(()=>Inventory.Read(stop.Token));
-                        if(!frozen && !stop.IsCancellationRequested){
+                        if(!frozen && !exporting && !stop.IsCancellationRequested){
                             if(DateTime.UtcNow-sampledUtc<TimeSpan.FromSeconds(2)){
                                 if(latestFrame!=null)SessionEvidence.Reconcile(sample,latestFrame);
                                 Relations.Playback(sample,signals);
@@ -213,7 +242,7 @@ public sealed class Inspector : Window {
                     if(dialog.ShowDialog(owner)!=true)return;
                     string path=dialog.FileName;
                     await Task.Run(()=>SnapshotExport.Save(path,extension=="drawio"?data.DrawIo():data.GraphML()));
-                }catch(Exception error){MessageBox.Show(owner,error.Message,"Graph export failed");}
+                }catch(Exception error){if(owner?.IsVisible==true)MessageBox.Show(owner,error.Message,"Graph export failed");}
             };
         }
         External("Editable diagram (.drawio)","drawio");
@@ -221,8 +250,8 @@ public sealed class Inspector : Window {
         menu.Items.Add(new Separator());
         var currentView=new MenuItem{Header="PNG / JPG - Current view"};
         var fullGraph=new MenuItem{Header="PNG / JPG - Full graph"};
-        currentView.Click+=(_,_)=>GraphImage.Save(surface,scroll,false);
-        fullGraph.Click+=(_,_)=>GraphImage.Save(surface,scroll,true);
+        currentView.Click+=async (_,_)=>await GraphImage.Save(surface,scroll,false);
+        fullGraph.Click+=async (_,_)=>await GraphImage.Save(surface,scroll,true);
         menu.Items.Add(currentView);
         menu.Items.Add(fullGraph);
         export.Click+=(_,_)=>menu.IsOpen=true;

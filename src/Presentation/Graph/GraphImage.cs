@@ -8,7 +8,10 @@ using Microsoft.Win32;
 namespace AudioInspector;
 
 internal static class GraphImage {
-    internal static void WritePng(Canvas graph, ScrollViewer scroll, bool full,Stream destination){
+    internal static void WritePng(Canvas graph,ScrollViewer scroll,bool full,Stream destination)=>
+        WritePngAsync(graph,scroll,full,destination,CancellationToken.None,false).GetAwaiter().GetResult();
+
+    internal static Task WritePngAsync(Canvas graph, ScrollViewer scroll, bool full,Stream destination,CancellationToken token,bool background=true){
         scroll.UpdateLayout();
         var dpi = VisualTreeHelper.GetDpi(graph);
         double zoom = graph.LayoutTransform.Value.M11;
@@ -30,12 +33,16 @@ internal static class GraphImage {
         var buffer=new byte[stride*band];
         var target=new RenderTargetBitmap(Math.Min(tile,width),Math.Min(band,height),96,96,PixelFormats.Pbgra32);
         var brush=new VisualBrush(graph){AutoLayoutContent=false,ViewboxUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
+        var dispatcher=graph.Dispatcher;
+        void Encode(){
         using var chunks=new PngChunks(destination);
         chunks.Encode(width,height,dpi.PixelsPerInchX,dpi.PixelsPerInchY,z=>{
             for(int y=0;y<height;){
                 int h=Math.Min(band,height-y);
                 for(int x=0;x<width;){
                     int w=Math.Min(tile,width-x);
+                    token.ThrowIfCancellationRequested();
+                    void RenderTile(){
                     brush.Viewbox=new Rect(area.X+x*sx,area.Y+y*sy,w*sx,h*sy);
                     var drawing=new DrawingVisual();
                     using(var dc=drawing.RenderOpen()){
@@ -45,6 +52,14 @@ internal static class GraphImage {
                     }
                     target.Render(drawing);
                     target.CopyPixels(new Int32Rect(0,0,w,h),buffer,stride,band==1?0:x*4);
+                    }
+                    if(background){
+                        try{dispatcher.Invoke(RenderTile,System.Windows.Threading.DispatcherPriority.Background,token);}
+                        catch(OperationCanceledException) when(token.IsCancellationRequested){
+                            // WPF cancels the queued operation using its own token.
+                            throw new OperationCanceledException(token);
+                        }
+                    }else RenderTile();
                     if(band==1)WriteRow(z,buffer.AsSpan(0,w*4),x==0);
                     x+=w;
                 }
@@ -52,6 +67,10 @@ internal static class GraphImage {
                 y+=h;
             }
         });
+        }
+        if(background)return Task.Run(Encode,token);
+        Encode();
+        return Task.CompletedTask;
     }
 
     static void WriteRow(Stream output,Span<byte> bytes,bool start){
@@ -69,13 +88,15 @@ internal static class GraphImage {
         encoder.Save(destination);
     }
 
-    internal static void Save(Canvas graph, ScrollViewer scroll, bool full){
-        var owner = Window.GetWindow(scroll);
+    internal static async Task Save(Canvas graph, ScrollViewer scroll, bool full){
+        if(Window.GetWindow(scroll) is not Inspector owner||!owner.BeginImage())return;
+        var token=owner.Lifetime;
         try{
             // Snapshot before the dialog starts its own dispatcher loop.
             string temporary=Path.GetTempFileName();
             try{
-                using(var stream=File.Create(temporary))WritePng(graph,scroll,full,stream);
+                using(var stream=File.Create(temporary))await WritePngAsync(graph,scroll,full,stream,token);
+                token.ThrowIfCancellationRequested();
                 var dialog = new SaveFileDialog{
                     FileName = $"AudioGraph-{(full ? "full" : "view")}-{DateTime.Now:yyyyMMdd-HHmmss}",
                     Filter = "PNG - lossless (*.png)|*.png|JPEG - quality 90 (*.jpg, *.jpeg)|*.jpg;*.jpeg",
@@ -83,6 +104,8 @@ internal static class GraphImage {
                 };
                 if(dialog.ShowDialog(owner)!=true)return;
                 string path=dialog.FileName;
+                await Task.Run(()=>{
+                token.ThrowIfCancellationRequested();
                 switch(Path.GetExtension(path).ToLowerInvariant()){
                     case ".png":
                         File.Move(temporary,path,true);
@@ -93,16 +116,19 @@ internal static class GraphImage {
                         try{
                             using(var input=File.OpenRead(temporary))
                             using(var output=File.Create(staging))WriteJpeg(input,output);
+                            token.ThrowIfCancellationRequested();
                             File.Move(staging,path,true);
                         }finally{File.Delete(staging);}
                         break;
                     default:throw new InvalidOperationException("Choose a .png, .jpg or .jpeg file extension.");
                 }
+                },token);
             }finally{
                 File.Delete(temporary);
             }
         }catch(Exception error){
-            MessageBox.Show(owner, error.Message, "Graph export failed", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
+            if(!token.IsCancellationRequested&&owner.IsVisible)
+                MessageBox.Show(owner,error.Message,"Graph export failed",MessageBoxButton.OK,MessageBoxImage.Error);
+        }finally{owner.EndImage();}
     }
 }
