@@ -79,13 +79,17 @@ internal static class PipelineEvidenceTests {
         if(viewport.PanTo(new Point(120,50)))throw new Exception("Graph continued dragging after release");
         var panCanvas=new Canvas{Width=1400,Height=1500};
         var liveDiagram=new PipelineDiagram(panCanvas);
-        var host=Inspector.GraphView(panCanvas,liveDiagram);
+        var host=Inspector.GraphView(panCanvas,liveDiagram,()=>{});
         host.Width=650;host.Height=500;
         host.Measure(new Size(650,500));host.Arrange(new Rect(0,0,650,500));host.UpdateLayout();
-        var tools=(StackPanel)host.Children[0];
+        var tools=(WrapPanel)host.Children[0];
         var layer=host.Children.OfType<Grid>().Single();
         var pan=tools.Children.OfType<System.Windows.Controls.Primitives.ToggleButton>().Single();
         var scroll=layer.Children.OfType<GraphViewport>().Single();
+        if(scroll.ToolTip!=null || pan.ToolTip==null)throw new Exception("Keep navigation help off the graph.");
+        foreach(FrameworkElement item in tools.Children)
+            if(item.TranslatePoint(new Point(item.ActualWidth,item.ActualHeight),tools).X>tools.ActualWidth+1)
+                throw new Exception("Graph toolbar clipped a control.");
         var window=new Window{Content=host,SizeToContent=SizeToContent.WidthAndHeight,ShowActivated=false,ShowInTaskbar=false};
         try{
             window.Show();

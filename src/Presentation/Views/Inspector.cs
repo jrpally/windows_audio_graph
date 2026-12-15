@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace AudioInspector;
 public sealed class Inspector : Window {
     readonly Canvas graph=new(){Background=Brushes.Black};
-    readonly TextBox details=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,Height=92,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+    readonly TextBox details=new(){IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=115,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
     readonly TextBlock status=new(){Margin=new Thickness(10)};
     readonly CancellationTokenSource stop=new();
     readonly PipelineDiagram layout,captureLayout;
@@ -49,8 +49,8 @@ public sealed class Inspector : Window {
         void Explain(string message){selection=null;explanation=message;details.Text=message;OpenComponent();}
         layout.Explanation+=Explain;captureLayout.Explanation+=Explain;
         Title=$"Windows Audio Pipeline Inspector | Live engine routes | {typeof(Inspector).Assembly.GetName().Version?.ToString(3)}";Width=1150;Height=740;
-        var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.Height=115;details.Padding=new Thickness(9,5,9,5);
-        var bar=new WrapPanel();DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
+        var root=new DockPanel{Background=Brushes.Black};Content=root; status.Foreground=Brushes.Gainsboro; details.Background=Brushes.Black; details.Foreground=Brushes.Silver; details.BorderThickness=new Thickness(0,1,0,0);details.BorderBrush=Brushes.DarkSlateGray;details.Padding=new Thickness(9,5,9,5);
+        var bar=new WrapPanel();StyleToolbar(bar);DockPanel.SetDock(bar,Dock.Top);root.Children.Add(bar);
         var freeze=new Button{Content="Freeze",Padding=new Thickness(12,5,12,5)};
         freeze.Click+=(_,_)=>{frozen=!frozen;traffic.Pause(frozen);if(frozen){layout.Pause();captureLayout.Pause();}freeze.Content=frozen?"Resume":"Freeze";};bar.Children.Add(freeze);
         var sections=new SectionHistory();
@@ -95,8 +95,41 @@ public sealed class Inspector : Window {
             action.Click+=(_,_)=>new FeatureWindow(this,verify).ShowDialog();
             bar.Children.Add(action);
         }
-        bar.Children.Add(status);DockPanel.SetDock(details,Dock.Bottom);root.Children.Add(details);
-        var tabs=new TabControl();root.Children.Add(tabs);
+        status.Margin=new Thickness(9,3,9,3);
+        status.TextTrimming=TextTrimming.CharacterEllipsis;
+        DockPanel.SetDock(status,Dock.Bottom);
+        root.Children.Add(status);
+        DockPanel.SetDock(details,Dock.Bottom);root.Children.Add(details);
+        var tabs=new TabControl{Background=Brushes.Black,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
+        tabs.ItemContainerStyle=(Style)System.Windows.Markup.XamlReader.Parse("""
+            <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="TabItem">
+              <Setter Property="Foreground" Value="#BBCBDD"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="tab" Background="#0B1119" BorderThickness="0,0,0,2" Padding="10,6">
+                      <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="tab" Property="Background" Value="#203247"/>
+                      </Trigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Foreground" Value="White"/>
+                        <Setter TargetName="tab" Property="BorderBrush" Value="#5BBBFF"/>
+                        <Setter TargetName="tab" Property="Background" Value="#172537"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="tab" Property="BorderBrush" Value="White"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+            """);
+        root.Children.Add(tabs);
         
         var live=new LiveRoutes();tabs.Items.Add(new TabItem{Header="Live signal routes",Content=live});
         tabs.SelectionChanged+=(_,_)=>{details.Visibility=tabs.SelectedIndex==0||ReferenceEquals((tabs.SelectedItem as TabItem)?.Content,traffic)?Visibility.Collapsed:Visibility.Visible;};
@@ -110,6 +143,7 @@ public sealed class Inspector : Window {
         preview.Checked+=(_,_)=>tabs.SelectedIndex=1;
         var render=new DockPanel();
         var players=new PlayerStrip();
+        StyleToolbar(players);
         DockPanel.SetDock(players,Dock.Top);
         render.Children.Add(players);
         render.Children.Add(GraphView(graph,layout));
@@ -201,13 +235,60 @@ public sealed class Inspector : Window {
             }
         };
     }
+    static void StyleToolbar(Panel panel){
+        panel.Background=new SolidColorBrush(Color.FromRgb(11,17,25));
+        panel.Resources=(ResourceDictionary)System.Windows.Markup.XamlReader.Parse("""
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <Style x:Key="Action" TargetType="ButtonBase">
+                <Setter Property="Margin" Value="4,3"/>
+                <Setter Property="Foreground" Value="#EDF2F9"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                      <Border x:Name="box" Background="#142131" CornerRadius="4" BorderThickness="1"
+                              BorderBrush="#394D65" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="box" Property="Background" Value="#243D59"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                          <Setter TargetName="box" Property="BorderBrush" Value="#76CAFF"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                          <Setter TargetName="box" Property="Background" Value="#175C95"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                          <Setter TargetName="box" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
+              <Style TargetType="ToggleButton" BasedOn="{StaticResource Action}">
+                <Style.Triggers>
+                  <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="#63EBB3"/>
+                    <Setter Property="FontWeight" Value="Bold"/>
+                  </Trigger>
+                </Style.Triggers>
+              </Style>
+            </ResourceDictionary>
+            """);
+    }
+
     internal static DockPanel GraphView(Canvas surface,PipelineDiagram diagram,Action? exportPipeline=null){
         var host=new DockPanel{Background=Brushes.Black};
         var scroll=new GraphViewport(surface){Blocks=diagram.Blocks};
         var jump=new Button{Content="Show Kernel Streaming",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,3,6,3),Padding=new Thickness(8,3,8,3)};
         jump.Click+=(_,_)=>diagram.ShowKernel(scroll.HorizontalOffset);
-        var tools=new StackPanel{Orientation=Orientation.Horizontal};
-        var pan=new System.Windows.Controls.Primitives.ToggleButton{Content="Pan (drag)",Margin=jump.Margin,Padding=jump.Padding,ToolTip="Grab anywhere on the graph. Turn off to inspect cards."};
+        var tools=new WrapPanel();
+        StyleToolbar(tools);
+        var pan=new System.Windows.Controls.Primitives.ToggleButton{Content="Pan",Margin=jump.Margin,Padding=jump.Padding,ToolTip="Enable Pan to drag anywhere. With Pan off, drag blocks to move them, drag empty space to pan, or click a card for details."};
         var layer=new Grid();layer.Children.Add(scroll);
         pan.Checked+=(_,_)=>scroll.PanOnly=true;
         pan.Unchecked+=(_,_)=>scroll.PanOnly=false;
@@ -221,8 +302,8 @@ public sealed class Inspector : Window {
         scroll.SizeChanged+=(_,_)=>{if(zoom.SelectedIndex==3)Scale();};
         var position=new TextBlock{Foreground=Brushes.LightSteelBlue,VerticalAlignment=VerticalAlignment.Center,Margin=jump.Margin};
         scroll.ScrollChanged+=(_,_)=>position.Text=scroll.ScrollableHeight>0
-            ? $"Drag up or down  {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
-            : "Full height visible";
+            ? $"Scroll {scroll.VerticalOffset/scroll.ScrollableHeight:P0}"
+            : "Fits vertically";
         tools.Children.Add(zoom);tools.Children.Add(pan);tools.Children.Add(jump);
         var export=new Button{Content="Export graph",Margin=jump.Margin,Padding=jump.Padding};
         var menu=new ContextMenu{PlacementTarget=export,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};

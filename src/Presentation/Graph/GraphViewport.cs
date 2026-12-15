@@ -34,7 +34,7 @@ internal sealed class GraphViewport : ScrollViewer {
         CanContentScroll=false;
         VerticalScrollBarVisibility=ScrollBarVisibility.Visible;
         HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;
-        ToolTip="Drag a block to move it. Drag empty space to pan. Click a card for details.";
+        System.Windows.Automation.AutomationProperties.SetHelpText(this,"Drag blocks to move them, drag empty space to pan, or click a card for details.");
     }
 
     // Use message coordinates relative to the stationary viewport. Child controls
